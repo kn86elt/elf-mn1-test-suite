@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="ELF-MN1の機能テスト用Unityアプリケーションの雛形です。通常のディスプレイ/オーディオテストとして利用できます">
+<title>ELF-MN1 Test Suite (Web)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<main id="home" hidden>
+  <header class="top">
+    <div>
+      <h1>ELF-MN1 Test Suite <span class="edition">Web</span></h1>
+      <p class="tagline">ELF-MN1の機能テスト用Unityアプリケーションの雛形です。通常のディスプレイ/オーディオテストとして利用できます</p>
+    </div>
+    <button type="button" id="home-help">ヘルプ</button>
+  </header>
+  <nav id="tabs" role="tablist"></nav>
+  <section id="list" aria-live="polite"></section>
+  <section id="settings" hidden></section>
+</main>
+
+<div id="stage" hidden>
+  <canvas id="screen" aria-label="テストパターン"></canvas>
+  <canvas id="gl" hidden aria-label="3Dデモ"></canvas>
+  <section id="audioview" class="audio-view" aria-label="音声の表示エリア" hidden></section>
+  <aside id="hud" aria-live="polite" hidden></aside>
+</div>
+
+<dialog id="help-dialog" class="help-dialog" aria-label="ヘルプ"></dialog>
+
+<div id="fatal" hidden></div>
+<p id="boot" class="boot">読み込み中…</p>
+<script>
+  // Plain script: runs even when the ES module below cannot load, so the page never stays blank.
+  setTimeout(function () {
+    var boot = document.getElementById('boot');
+    if (!boot || boot.hidden || window.__mn1tsBooted) return;
+    boot.hidden = true;
+    var f = document.getElementById('fatal');
+    f.textContent = 'アプリを読み込めませんでした。\n\n' +
+      '最も多い原因: サーバが .js を text/javascript 以外（Windows では text/plain になりがち）で配信しているため、' +
+      'ブラウザが ES Modules を拒否しています。リポジトリ直下で次を実行して開き直してください:\n\n' +
+      '  python tools/serve_web.py\n  → http://127.0.0.1:8086/\n\n' +
+      'index.html をファイルとして直接開いた場合も動きません。詳細はブラウザの開発者ツールのコンソールを確認してください。';
+    f.hidden = false;
+  }, 4000);
+</script>
+<noscript><p class="fatal">JavaScript（ES Modules）が必要です。</p></noscript>
+</body>
+</html>

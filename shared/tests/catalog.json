@@ -1,0 +1,590 @@
+{
+  "schemaVersion": 1,
+  "tests": [
+    {
+      "id": "D01",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "monoscope",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {}
+    },
+    {
+      "id": "D02",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "solid",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "color": [0, 0, 0]
+      },
+      "constraints": {
+        "color": [
+          [0, 0, 0],
+          [255, 255, 255],
+          [255, 0, 0],
+          [0, 255, 0],
+          [0, 0, 255],
+          [0, 255, 255],
+          [255, 0, 255],
+          [255, 255, 0]
+        ]
+      },
+      "sequence": [
+        {"params": {"color": [0, 0, 0]}},
+        {"params": {"color": [255, 255, 255]}},
+        {"params": {"color": [255, 0, 0]}},
+        {"params": {"color": [0, 255, 0]}},
+        {"params": {"color": [0, 0, 255]}},
+        {"params": {"color": [0, 255, 255]}},
+        {"params": {"color": [255, 0, 255]}},
+        {"params": {"color": [255, 255, 0]}}
+      ]
+    },
+    {
+      "id": "D03",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "solid",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "color": [128, 128, 128]
+      },
+      "constraints": {
+        "color": [
+          [0, 0, 0],
+          [16, 16, 16],
+          [32, 32, 32],
+          [64, 64, 64],
+          [128, 128, 128],
+          [192, 192, 192],
+          [235, 235, 235],
+          [255, 255, 255]
+        ]
+      },
+      "sequence": [
+        {"params": {"color": [0, 0, 0]}},
+        {"params": {"color": [16, 16, 16]}},
+        {"params": {"color": [32, 32, 32]}},
+        {"params": {"color": [64, 64, 64]}},
+        {"params": {"color": [128, 128, 128]}},
+        {"params": {"color": [192, 192, 192]}},
+        {"params": {"color": [235, 235, 235]}},
+        {"params": {"color": [255, 255, 255]}}
+      ]
+    },
+    {
+      "id": "D04",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "colorBars",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "level": 255
+      },
+      "constraints": {
+        "level": [255, 191]
+      },
+      "sequence": [
+        {"params": {"level": 255}},
+        {"params": {"level": 191}}
+      ]
+    },
+    {
+      "id": "D05",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "gradient",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "steps": 16,
+        "channel": "gray"
+      },
+      "constraints": {
+        "steps": [16, 32, 256, 0],
+        "channel": ["gray", "red", "green", "blue", "all"]
+      },
+      "sequence": [
+        {"params": {"steps": 16}},
+        {"params": {"steps": 32}},
+        {"params": {"steps": 256}},
+        {"params": {"steps": 0}},
+        {"params": {"steps": 0, "channel": "all"}}
+      ]
+    },
+    {
+      "id": "D06",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "nearLevels",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "range": "both"
+      },
+      "constraints": {
+        "range": ["both", "black", "white"]
+      },
+      "sequence": [
+        {"params": {"range": "both"}},
+        {"params": {"range": "black"}},
+        {"params": {"range": "white"}}
+      ]
+    },
+    {
+      "id": "D07",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "pixelPattern",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "periodPx": 2,
+        "orientation": "vertical",
+        "colors": [[0, 0, 0], [255, 255, 255]]
+      },
+      "constraints": {
+        "periodPx": [2, 4, 8, 16],
+        "orientation": ["vertical", "horizontal", "checker", "diagonal"]
+      },
+      "sequence": [
+        {"params": {"periodPx": 2}},
+        {"params": {"periodPx": 4}},
+        {"params": {"periodPx": 8}},
+        {"params": {"periodPx": 16}},
+        {"params": {"periodPx": 2, "orientation": "horizontal"}},
+        {"params": {"periodPx": 2, "orientation": "checker"}},
+        {"params": {"periodPx": 2, "orientation": "diagonal"}}
+      ]
+    },
+    {
+      "id": "D08",
+      "category": "display",
+      "priority": "P0",
+      "renderer": "text",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "mode": "whiteOnBlack"
+      },
+      "constraints": {
+        "mode": ["whiteOnBlack", "blackOnWhite", "color"]
+      },
+      "sequence": [
+        {"params": {"mode": "whiteOnBlack"}},
+        {"params": {"mode": "blackOnWhite"}},
+        {"params": {"mode": "color"}}
+      ]
+    },
+    {
+      "id": "D10",
+      "category": "display",
+      "priority": "P1",
+      "renderer": "gammaCheck",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "levels": [172, 176, 180, 184, 188, 192, 196, 200]
+      }
+    },
+    {
+      "id": "D11",
+      "category": "display",
+      "priority": "P1",
+      "renderer": "motion",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "speedPxPerSec": 240,
+        "wrap": "bounce",
+        "sizePx": 64
+      },
+      "constraints": {
+        "speedPxPerSec": [60, 240, 480, 960],
+        "wrap": ["bounce", "loop"],
+        "sizePx": [32, 64, 128]
+      },
+      "sequence": [
+        {"params": {"speedPxPerSec": 60}},
+        {"params": {"speedPxPerSec": 240}},
+        {"params": {"speedPxPerSec": 480}},
+        {"params": {"speedPxPerSec": 960}}
+      ]
+    },
+    {
+      "id": "D12",
+      "category": "display",
+      "priority": "P1",
+      "renderer": "colorDifference",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "base": [128, 128, 128],
+        "delta": 2
+      },
+      "constraints": {
+        "base": [[128, 128, 128], [32, 32, 32], [224, 224, 224]],
+        "delta": [1, 2, 4, 8]
+      },
+      "sequence": [
+        {"params": {"delta": 8}},
+        {"params": {"delta": 4}},
+        {"params": {"delta": 2}},
+        {"params": {"delta": 1}},
+        {"params": {"base": [32, 32, 32], "delta": 2}},
+        {"params": {"base": [224, 224, 224], "delta": 2}}
+      ]
+    },
+    {
+      "id": "D13",
+      "category": "display",
+      "priority": "P1",
+      "renderer": "uniformGrid",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "background": [128, 128, 128],
+        "color": [255, 255, 255],
+        "spacingPx": 64
+      },
+      "constraints": {
+        "background": [[128, 128, 128], [0, 0, 0], [255, 255, 255]],
+        "spacingPx": [32, 64, 128],
+        "color": [[255, 255, 255], [0, 0, 0]]
+      },
+      "sequence": [
+        {"params": {"background": [128, 128, 128]}},
+        {"params": {"background": [0, 0, 0]}},
+        {"params": {"background": [255, 255, 255], "color": [0, 0, 0]}}
+      ]
+    },
+    {
+      "id": "D14",
+      "category": "display",
+      "priority": "P1",
+      "renderer": "stripeBands",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "bands": [
+          {"colors": [[255, 0, 0], [0, 0, 0]], "periodPx": 2, "orientation": "vertical"},
+          {"colors": [[0, 255, 0], [0, 0, 0]], "periodPx": 2, "orientation": "vertical"},
+          {"colors": [[0, 0, 255], [0, 0, 0]], "periodPx": 2, "orientation": "vertical"},
+          {"colors": [[255, 0, 0], [0, 148, 0]], "periodPx": 2, "orientation": "vertical"},
+          {"colors": [[0, 0, 255], [158, 0, 0]], "periodPx": 2, "orientation": "vertical"},
+          {"colors": [[0, 0, 255], [0, 89, 0]], "periodPx": 2, "orientation": "vertical"}
+        ]
+      }
+    },
+    {
+      "id": "A01",
+      "category": "audio",
+      "priority": "P0",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a01_lr_440hz.wav", "audio/a01_lr_1khz.wav"],
+      "sequence": [
+        {"asset": "audio/a01_lr_440hz.wav"},
+        {"asset": "audio/a01_lr_1khz.wav"}
+      ]
+    },
+    {
+      "id": "A02",
+      "category": "audio",
+      "priority": "P0",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a02_phase_500hz.wav", "audio/a02_phase_noise.wav"],
+      "sequence": [
+        {"asset": "audio/a02_phase_500hz.wav"},
+        {"asset": "audio/a02_phase_noise.wav"}
+      ]
+    },
+    {
+      "id": "A03",
+      "category": "audio",
+      "priority": "P0",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a03_pan_steps.wav"]
+    },
+    {
+      "id": "A04",
+      "category": "audio",
+      "priority": "P0",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a04_levels_1khz.wav"]
+    },
+    {
+      "id": "A05",
+      "category": "audio",
+      "priority": "P0",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a05_clip_compare.wav"]
+    },
+    {
+      "id": "A06",
+      "category": "audio",
+      "priority": "P1",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a06_sweep_100_12k.wav"]
+    },
+    {
+      "id": "A07",
+      "category": "audio",
+      "priority": "P1",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a07_freq_steps.wav"]
+    },
+    {
+      "id": "A08",
+      "category": "audio",
+      "priority": "P1",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a08_pink_noise.wav"]
+    },
+    {
+      "id": "A09",
+      "category": "audio",
+      "priority": "P1",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a09_bursts.wav"]
+    },
+    {
+      "id": "A10",
+      "category": "audio",
+      "priority": "P1",
+      "renderer": "pcm",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false
+      },
+      "assets": ["audio/a10_silence.wav"]
+    },
+    {
+      "id": "A11",
+      "category": "audio",
+      "priority": "P1",
+      "renderer": "avSync",
+      "targets": ["unity-flat", "unity-srd", "web"],
+      "defaults": {
+        "loop": false,
+        "periodSec": 2.0
+      },
+      "assets": ["audio/a11_sync_beep.wav"]
+    },
+    {
+      "id": "S01",
+      "category": "stereo",
+      "priority": "P0",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo"]
+    },
+    {
+      "id": "S02",
+      "category": "stereo",
+      "priority": "P0",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo"]
+    },
+    {
+      "id": "S03",
+      "category": "stereo",
+      "priority": "P0",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo"]
+    },
+    {
+      "id": "S04",
+      "category": "stereo",
+      "priority": "P0",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo", "face-tracking"]
+    },
+    {
+      "id": "S05",
+      "category": "stereo",
+      "priority": "P1",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo", "per-eye-render"]
+    },
+    {
+      "id": "S06",
+      "category": "stereo",
+      "priority": "P1",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo"]
+    },
+    {
+      "id": "S07",
+      "category": "stereo",
+      "priority": "P1",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo"]
+    },
+    {
+      "id": "S08",
+      "category": "stereo",
+      "priority": "P1",
+      "renderer": "stereoScene",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "depthScale": 1.0
+      },
+      "constraints": {
+        "depthScale": [0.5, 1.0]
+      },
+      "requires": ["srd-stereo"]
+    },
+    {
+      "id": "T01",
+      "category": "tracking",
+      "priority": "P0",
+      "renderer": "tracking",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "view": "status"
+      },
+      "requires": ["face-tracking"]
+    },
+    {
+      "id": "T02",
+      "category": "tracking",
+      "priority": "P0",
+      "renderer": "tracking",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "view": "lookAt"
+      },
+      "requires": ["face-tracking"]
+    },
+    {
+      "id": "T03",
+      "category": "tracking",
+      "priority": "P1",
+      "renderer": "tracking",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "view": "gazeTargets",
+        "source": "auto",
+        "dwellSec": 0.8
+      },
+      "constraints": {
+        "source": ["auto", "eye-gaze", "head-proxy", "mouse"]
+      },
+      "requires": [],
+      "optional": ["gaze-ray", "face-tracking"]
+    },
+    {
+      "id": "M01",
+      "category": "demo",
+      "priority": "P0",
+      "renderer": "checkerDemo",
+      "targets": ["unity-srd", "unity-flat"],
+      "defaults": {
+        "reflection": "staticCubemap",
+        "speed": 1.0,
+        "follow": false,
+        "shadows": true,
+        "floorCells": 10
+      },
+      "constraints": {
+        "reflection": ["staticCubemap", "realtimeProbe", "analytic"],
+        "speed": [0.25, 0.5, 1.0, 2.0],
+        "floorCells": [8, 10, 12]
+      }
+    },
+    {
+      "id": "M02",
+      "category": "demo",
+      "priority": "P1",
+      "renderer": "checkerDemo",
+      "targets": ["web"],
+      "defaults": {"material": "mirror", "background": "shallow", "speed": 1.0, "floorCells": 10, "shadows": true, "resolutionScale": 1, "aa": 4, "balls": 4},
+      "constraints": {
+        "material": ["mirror", "glass", "gold", "checker", "glossy", "matte"],
+        "background": ["shallow", "room", "wall"],
+        "balls": [1, 2, 3, 4, 6, 8, 12, 16, 24, 32],
+        "speed": [0.25, 0.5, 1.0, 2.0],
+        "floorCells": [8, 10, 12],
+        "shadows": [true, false],
+        "resolutionScale": [1, 0.5, 0.25],
+        "aa": [1, 4]
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+__pycache__/
+*.pyc
+node_modules/
+/web/shared/
+.codegraph/
+.DS_Store
+
+# environments, secrets, logs
+.env
+.env.*
+.venv/
+venv/
+*.log
+
+# editors and OS
+.vs/
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+Desktop.ini
+*~
+
+# test output
+.pytest_cache/
+TestResults*.xml
+test-results/
+playwright-report/
+
+# vendor packages are installed by each developer, never committed
+*.unitypackage

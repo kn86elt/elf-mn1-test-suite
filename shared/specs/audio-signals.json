@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "description": "共通PCM素材の原本。tools/generate_assets.py がこの仕様からWAVを生成する。peakDbfsはサンプルピーク基準。",
+  "format": {"sampleRate": 48000, "channels": 2, "bitsPerSample": 16, "container": "wav"},
+  "safety": {"maxPeakDbfs": -6},
+  "defaults": {"peakDbfs": -18, "fadeMs": 30, "gapSec": 0.6, "leadInSec": 0.3, "tailSec": 0.3},
+  "signals": [
+    {"id": "a01_lr_440hz", "testId": "A01", "segments": [
+      {"type": "tone", "freq": 440, "dur": 1.5, "route": "L"}, {"type": "gap"},
+      {"type": "tone", "freq": 440, "dur": 1.5, "route": "R"}, {"type": "gap"},
+      {"type": "tone", "freq": 440, "dur": 1.5, "route": "LR"}]},
+    {"id": "a01_lr_1khz", "testId": "A01", "segments": [
+      {"type": "tone", "freq": 1000, "dur": 1.5, "route": "L"}, {"type": "gap"},
+      {"type": "tone", "freq": 1000, "dur": 1.5, "route": "R"}, {"type": "gap"},
+      {"type": "tone", "freq": 1000, "dur": 1.5, "route": "LR"}]},
+    {"id": "a02_phase_500hz", "testId": "A02", "segments": [
+      {"type": "tone", "freq": 500, "dur": 2.0, "route": "LR"}, {"type": "gap"},
+      {"type": "tone", "freq": 500, "dur": 2.0, "route": "L-R"}]},
+    {"id": "a02_phase_noise", "testId": "A02", "segments": [
+      {"type": "noise", "color": "white", "band": [100, 8000], "seed": 2026, "dur": 2.0, "route": "LR"}, {"type": "gap"},
+      {"type": "noise", "color": "white", "band": [100, 8000], "seed": 2026, "dur": 2.0, "route": "L-R"}]},
+    {"id": "a03_pan_steps", "testId": "A03", "segments": [
+      {"type": "tone", "freq": 500, "dur": 1.2, "route": "pan", "pan": -1.0}, {"type": "gap"},
+      {"type": "tone", "freq": 500, "dur": 1.2, "route": "pan", "pan": -0.5}, {"type": "gap"},
+      {"type": "tone", "freq": 500, "dur": 1.2, "route": "pan", "pan": 0.0}, {"type": "gap"},
+      {"type": "tone", "freq": 500, "dur": 1.2, "route": "pan", "pan": 0.5}, {"type": "gap"},
+      {"type": "tone", "freq": 500, "dur": 1.2, "route": "pan", "pan": 1.0}]},
+    {"id": "a04_levels_1khz", "testId": "A04", "segments": [
+      {"type": "tone", "freq": 1000, "dur": 1.0, "route": "LR", "peakDbfs": -30}, {"type": "gap"},
+      {"type": "tone", "freq": 1000, "dur": 1.0, "route": "LR", "peakDbfs": -24}, {"type": "gap"},
+      {"type": "tone", "freq": 1000, "dur": 1.0, "route": "LR", "peakDbfs": -18}, {"type": "gap"},
+      {"type": "tone", "freq": 1000, "dur": 1.0, "route": "LR", "peakDbfs": -12}, {"type": "gap"},
+      {"type": "tone", "freq": 1000, "dur": 1.0, "route": "LR", "peakDbfs": -6}]},
+    {"id": "a05_clip_compare", "testId": "A05", "segments": [
+      {"type": "tone", "freq": 440, "dur": 2.0, "route": "LR", "peakDbfs": -12}, {"type": "gap"},
+      {"type": "tone", "freq": 440, "dur": 2.0, "route": "LR", "clip": 0.35, "rmsMatchPeakDbfs": -12}]},
+    {"id": "a06_sweep_100_12k", "testId": "A06", "segments": [
+      {"type": "sweep", "f0": 100, "f1": 12000, "dur": 10.0, "route": "LR"}]},
+    {"id": "a07_freq_steps", "testId": "A07", "segments": [
+      {"type": "tone", "freq": 100, "dur": 1.0, "route": "LR"}, {"type": "gap", "dur": 0.5},
+      {"type": "tone", "freq": 250, "dur": 1.0, "route": "LR"}, {"type": "gap", "dur": 0.5},
+      {"type": "tone", "freq": 500, "dur": 1.0, "route": "LR"}, {"type": "gap", "dur": 0.5},
+      {"type": "tone", "freq": 1000, "dur": 1.0, "route": "LR"}, {"type": "gap", "dur": 0.5},
+      {"type": "tone", "freq": 2000, "dur": 1.0, "route": "LR"}, {"type": "gap", "dur": 0.5},
+      {"type": "tone", "freq": 4000, "dur": 1.0, "route": "LR"}, {"type": "gap", "dur": 0.5},
+      {"type": "tone", "freq": 8000, "dur": 1.0, "route": "LR"}]},
+    {"id": "a08_pink_noise", "testId": "A08", "segments": [
+      {"type": "noise", "color": "pink", "band": [100, 8000], "seed": 868, "dur": 3.0, "route": "L"}, {"type": "gap"},
+      {"type": "noise", "color": "pink", "band": [100, 8000], "seed": 868, "dur": 3.0, "route": "R"}, {"type": "gap"},
+      {"type": "noise", "color": "pink", "band": [100, 8000], "seed": 868, "dur": 3.0, "route": "LR"}]},
+    {"id": "a09_bursts", "testId": "A09", "segments": [
+      {"type": "repeat", "count": 3, "segments": [{"type": "burst", "freq": 2000, "cycles": 20, "route": "L"}, {"type": "gap", "dur": 0.5}]},
+      {"type": "repeat", "count": 3, "segments": [{"type": "burst", "freq": 2000, "cycles": 20, "route": "R"}, {"type": "gap", "dur": 0.5}]},
+      {"type": "repeat", "count": 3, "segments": [{"type": "burst", "freq": 2000, "cycles": 20, "route": "LR"}, {"type": "gap", "dur": 0.5}]}]},
+    {"id": "a10_silence", "testId": "A10", "leadInSec": 0, "tailSec": 0, "segments": [
+      {"type": "silence", "dur": 5.0}]},
+    {"id": "a11_sync_beep", "testId": "A11", "leadInSec": 0, "tailSec": 0, "fadeMs": 20, "segments": [
+      {"type": "tone", "freq": 1000, "dur": 0.1, "route": "LR"}]}
+  ]
+}

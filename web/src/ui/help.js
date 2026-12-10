@@ -1,0 +1,116 @@
+const CATEGORIES = ['display', 'audio', 'demo'];
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === null) continue;
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) if (child !== null && child !== undefined) node.append(child);
+  return node;
+}
+
+export class HelpView {
+  constructor({ root, i18n, tests, getEnvironment }) {
+    this.root = root;
+    this.i18n = i18n;
+    this.tests = tests;
+    this.getEnvironment = getEnvironment;
+    this.root.addEventListener('click', (event) => {
+      if (event.target === this.root) this.root.close();
+    });
+  }
+
+  get isOpen() { return this.root.open; }
+
+  close() {
+    if (this.root.open) this.root.close();
+  }
+
+  show(testId = null) {
+    const content = el('div', { class: 'help-scroll' },
+      this.renderOperations(),
+      this.renderTests(),
+      this.renderNotes(),
+      this.renderDeviceInfo());
+    const close = el('button', { type: 'button', class: 'help-close', onclick: () => this.root.close() }, '閉じる');
+    this.root.replaceChildren(el('header', { class: 'help-header' }, el('h1', {}, 'ヘルプ'), close), content);
+    this.root.scrollTop = 0;
+    if (!this.root.open) this.root.showModal();
+    if (testId) {
+      requestAnimationFrame(() => {
+        const target = this.root.querySelector(`[data-test-id="${CSS.escape(testId)}"]`);
+        if (!target) return;
+        target.classList.add('help-highlight');
+        const scroller = this.root.querySelector('.help-scroll');
+        const scrollerTop = scroller.getBoundingClientRect().top;
+        scroller.scrollTop += target.getBoundingClientRect().top - scrollerTop;
+      });
+    }
+  }
+
+  renderOperations() {
+    const rows = [
+      ['次へ', 'タップ・クリック、↓、下フリック、ホイール下（Demo では終了）'],
+      ['戻る', '↑、上フリック、ホイール上'],
+      ['次・前の項目へ', '→・←'],
+      ['操作パネル', 'ダブルタップ、長押し、I、Space（Display）'],
+      ['再生・停止', 'Enter、再生ボタン（Audio・D11・M02）'],
+      ['終了', 'Esc、終了ボタン'],
+      ['ヘルプ', '?、H'],
+    ];
+    const table = el('table', {},
+      el('thead', {}, el('tr', {}, el('th', {}, '場面'), el('th', {}, '操作'))),
+      el('tbody', {}, rows.map(([name, operation]) => el('tr', {}, el('th', { scope: 'row' }, name), el('td', {}, operation)))));
+    return el('section', {}, el('h2', {}, '操作'), table,
+      el('p', {}, 'Demo（チェッカーボード）: タップ・Space でボールの材質を切り替えます。一巡すると背景が変わります。Shift＋Space で逆順、. で1コマ進める、R で最初に戻ります。'),
+      el('p', {}, 'Audio: スコープをタップ・クリックすると、位相（PHASE）と波形（WAVE）が切り替わります。'));
+  }
+
+  renderTests() {
+    return el('section', {}, el('h2', {}, 'テストの見かた'), CATEGORIES.map((category) => {
+      const tests = this.tests.filter((test) => test.category === category);
+      if (!tests.length) return null;
+      const watchTitle = category === 'audio' ? '気になる聞こえ方' : '気になる見え方';
+      return el('section', { class: 'help-category' },
+        el('h3', {}, this.i18n.categories[category]),
+        tests.map((test) => {
+          const text = this.i18n.tests[test.id];
+          return el('article', { class: 'help-test', 'data-test-id': test.id },
+            el('h4', {}, `${test.id} ${text.name}`),
+            el('p', {}, text.guide),
+            el('h5', {}, watchTitle),
+            el('p', {}, text.watch));
+        }));
+    }));
+  }
+
+  renderNotes() {
+    return el('section', {}, el('h2', {}, 'ご注意'),
+      el('ul', {},
+        el('li', {}, '目で見て、耳で聴いて確かめるためのアプリです。測定や合否の判定はしません。結果は記録しません。'),
+        el('li', {}, '色や明るさは、OS やブラウザの設定（HDR、カラープロファイル、ズーム）でも変わります。ブラウザのズームは 100% にしてください。'),
+        el('li', {}, '音量は下げてから始め、少しずつ上げてください。メーターやスコープは、アプリが出している音の信号を表示したもので、スピーカーから出た音を測ったものではありません。'),
+        el('li', {}, '全画面にできるブラウザでは、テストを始めると全画面になります。')));
+  }
+
+  renderDeviceInfo() {
+    const env = this.getEnvironment();
+    const pixel = env.canvas ? (env.canvas.exact ? '1:1' : '近似') : '—';
+    const audio = env.audio?.state === 'not-started'
+      ? '未開始'
+      : `${env.audio?.sampleRate ?? '—'} Hz ・ ${env.audio?.destinationChannels ?? '—'}ch`;
+    const rows = [
+      ['ブラウザ', env.userAgent],
+      ['画面', `${env.screen.width}×${env.screen.height} ・ 拡大率 ${env.screen.devicePixelRatio}`],
+      ['全画面', env.fullscreen ? '使える' : '使えない'],
+      ['画素の対応', pixel],
+      ['音声', audio],
+    ];
+    return el('section', {}, el('h2', {}, '端末の情報'),
+      el('details', {}, el('summary', {}, '端末の情報を表示'),
+        el('dl', { class: 'help-device' }, rows.flatMap(([name, value]) => [el('dt', {}, name), el('dd', {}, value)]))));
+  }
+}

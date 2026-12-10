@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/elf-mn1-test-suite/test-catalog.schema.json",
+  "title": "ELF-MN1 Test Suite catalog",
+  "type": "object",
+  "required": ["schemaVersion", "tests"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "tests": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/test"}}
+  },
+  "$defs": {
+    "rgb": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": {"type": "integer", "minimum": 0, "maximum": 255}
+    },
+    "range": {
+      "type": "object", "required": ["min", "max"], "additionalProperties": false,
+      "properties": {"min": {"type": "number"}, "max": {"type": "number"}, "step": {"type": "number", "exclusiveMinimum": 0}}
+    },
+    "test": {
+      "type": "object",
+      "required": ["id", "category", "priority", "renderer", "targets"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[DASTM][0-9]{2}$"},
+        "category": {"enum": ["display", "audio", "stereo", "tracking", "demo"]},
+        "priority": {"enum": ["P0", "P1", "P2"]},
+        "renderer": {"enum": [
+          "monoscope", "solid", "colorBars", "gradient", "nearLevels", "pixelPattern", "text",
+          "gammaCheck", "motion", "colorDifference", "uniformGrid", "stripeBands",
+          "pcm", "avSync", "stereoScene", "tracking", "checkerDemo"
+        ]},
+        "targets": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"enum": ["unity-flat", "unity-srd", "web"]}
+        },
+        "defaults": {"type": "object"},
+        "constraints": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "array", "minItems": 1},
+              {"$ref": "#/$defs/range"}
+            ]
+          }
+        },
+        "assets": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^(audio|patterns)/[a-z0-9_]+\\.(wav|png)$"}
+        },
+        "sequence": {
+          "description": "Order of the variations a one-key run steps through. Each item overrides parameters and/or selects one of the assets. Absent: one step with the defaults (and the first asset).",
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "minProperties": 1,
+            "properties": {"params": {"type": "object"}, "asset": {"type": "string"}}
+          }
+        },
+        "requires": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/capability"}},
+        "optional": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/capability"}}
+      }
+    },
+    "capability": {"enum": ["srd-stereo", "face-tracking", "gaze-ray", "per-eye-render"]}
+  }
+}

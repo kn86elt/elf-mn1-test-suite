@@ -1,0 +1,4 @@
+# Asset generator dependencies (Python 3.12+). Pin exact versions for reproducible output.
+numpy==2.5.3
+# optional: JSON Schema validation of shared/tests/catalog.json
+jsonschema==4.26.0

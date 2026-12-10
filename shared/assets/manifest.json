@@ -1,0 +1,792 @@
+{
+  "schemaVersion": 1,
+  "generator": "tools/generate_assets.py 1.0.0",
+  "sources": {
+    "specs/audio-signals.json": "633d719f0a9cda117a5c2a0288c472bc5e579b90c5d53a0009d10cf7ac61bae4",
+    "specs/monoscope.json": "1f894bf4b5d110c2267a66263b5262b821ced60c4b1bc6d11d59cebe543f0a39",
+    "specs/font5x7.json": "ab24569d5bcf4638f7ad8084ed311d6b0609ff89ae0e08c9f4e6a0955b4555ba",
+    "tests/catalog.json": "7a4b2cff52bce7c6570d25b367ad14a764c1c5e0c90409fa2c71a780aa14ef62"
+  },
+  "assets": [
+    {
+      "path": "audio/a01_lr_440hz.wav",
+      "kind": "audio",
+      "testId": "A01",
+      "sha256": "0498d999b90e7761dcecbf8a8710ae8f2d205f33e72954c69fdb9ef591fd4aed",
+      "bytes": 1209644,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a01_lr_440hz",
+        "testId": "A01",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 440,
+            "dur": 1.5,
+            "route": "L"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 440,
+            "dur": 1.5,
+            "route": "R"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 440,
+            "dur": 1.5,
+            "route": "LR"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 302400,
+        "durationSec": 6.3,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-24.342, -24.342]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a01_lr_1khz.wav",
+      "kind": "audio",
+      "testId": "A01",
+      "sha256": "4432e42979b662e9976cde1429764441f746bbe663ce297a124d21c2c4e33fba",
+      "bytes": 1209644,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a01_lr_1khz",
+        "testId": "A01",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.5,
+            "route": "L"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.5,
+            "route": "R"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.5,
+            "route": "LR"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 302400,
+        "durationSec": 6.3,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-24.342, -24.342]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a02_phase_500hz.wav",
+      "kind": "audio",
+      "testId": "A02",
+      "sha256": "a53218a02f84e4f5c0a97de611553e944c815e36fec7734499be4d6e7ac312db",
+      "bytes": 998444,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a02_phase_500hz",
+        "testId": "A02",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 2.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 2.0,
+            "route": "L-R"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 249600,
+        "durationSec": 5.2,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-22.232, -22.232]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a02_phase_noise.wav",
+      "kind": "audio",
+      "testId": "A02",
+      "sha256": "94d66799da1914ecd63042d5860b9871adaa5273715b3a9f0973024ab64a92ce",
+      "bytes": 998444,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a02_phase_noise",
+        "testId": "A02",
+        "segments": [
+          {
+            "type": "noise",
+            "color": "white",
+            "band": [100, 8000],
+            "seed": 2026,
+            "dur": 2.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "noise",
+            "color": "white",
+            "band": [100, 8000],
+            "seed": 2026,
+            "dur": 2.0,
+            "route": "L-R"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 249600,
+        "durationSec": 5.2,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-30.341, -30.341]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a03_pan_steps.wav",
+      "kind": "audio",
+      "testId": "A03",
+      "sha256": "5562ab042f7e94bd9ab8de8639f8b437d043030e1b4309392e671c360596ff19",
+      "bytes": 1728044,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a03_pan_steps",
+        "testId": "A03",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 1.2,
+            "route": "pan",
+            "pan": -1.0
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 1.2,
+            "route": "pan",
+            "pan": -0.5
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 1.2,
+            "route": "pan",
+            "pan": 0.0
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 1.2,
+            "route": "pan",
+            "pan": 0.5
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 1.2,
+            "route": "pan",
+            "pan": 1.0
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 432000,
+        "durationSec": 9.0,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-25.919, -25.919]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a04_levels_1khz.wav",
+      "kind": "audio",
+      "testId": "A04",
+      "sha256": "4709e5238a6013325321a60691d7e79c991a62c852b2166b2e6b8ec8ba76fcb4",
+      "bytes": 1536044,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a04_levels_1khz",
+        "testId": "A04",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.0,
+            "route": "LR",
+            "peakDbfs": -30
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.0,
+            "route": "LR",
+            "peakDbfs": -24
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.0,
+            "route": "LR",
+            "peakDbfs": -18
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.0,
+            "route": "LR",
+            "peakDbfs": -12
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.0,
+            "route": "LR",
+            "peakDbfs": -6
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 384000,
+        "durationSec": 8.0,
+        "peakDbfs": [-6.0, -6.0],
+        "rmsDbfs": [-16.955, -16.955]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a05_clip_compare.wav",
+      "kind": "audio",
+      "testId": "A05",
+      "sha256": "ba1b3c96a9d07e57ec26f55453a88ae82253a0924b78c2474bc138492feacc39",
+      "bytes": 998444,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a05_clip_compare",
+        "testId": "A05",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 440,
+            "dur": 2.0,
+            "route": "LR",
+            "peakDbfs": -12
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "tone",
+            "freq": 440,
+            "dur": 2.0,
+            "route": "LR",
+            "clip": 0.35,
+            "rmsMatchPeakDbfs": -12
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 249600,
+        "durationSec": 5.2,
+        "peakDbfs": [-12.0, -12.0],
+        "rmsDbfs": [-16.232, -16.232]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a06_sweep_100_12k.wav",
+      "kind": "audio",
+      "testId": "A06",
+      "sha256": "8637784354d9a5f45b6d68064de3758851d60c5391b8c0018c1dadb9d895d003",
+      "bytes": 2035244,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a06_sweep_100_12k",
+        "testId": "A06",
+        "segments": [
+          {
+            "type": "sweep",
+            "f0": 100,
+            "f1": 12000,
+            "dur": 10.0,
+            "route": "LR"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 508800,
+        "durationSec": 10.6,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-21.28, -21.28]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a07_freq_steps.wav",
+      "kind": "audio",
+      "testId": "A07",
+      "sha256": "87b2ab78a2477f110f54258e01fc2be6af066c8d21dc05ea1486e9b544827ad0",
+      "bytes": 2035244,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a07_freq_steps",
+        "testId": "A07",
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 100,
+            "dur": 1.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap",
+            "dur": 0.5
+          },
+          {
+            "type": "tone",
+            "freq": 250,
+            "dur": 1.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap",
+            "dur": 0.5
+          },
+          {
+            "type": "tone",
+            "freq": 500,
+            "dur": 1.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap",
+            "dur": 0.5
+          },
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 1.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap",
+            "dur": 0.5
+          },
+          {
+            "type": "tone",
+            "freq": 2000,
+            "dur": 1.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap",
+            "dur": 0.5
+          },
+          {
+            "type": "tone",
+            "freq": 4000,
+            "dur": 1.0,
+            "route": "LR"
+          },
+          {
+            "type": "gap",
+            "dur": 0.5
+          },
+          {
+            "type": "tone",
+            "freq": 8000,
+            "dur": 1.0,
+            "route": "LR"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 508800,
+        "durationSec": 10.6,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-22.979, -22.979]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a08_pink_noise.wav",
+      "kind": "audio",
+      "testId": "A08",
+      "sha256": "35fd315812e4101a1f583871ee352b7b4e71cf3d9458a6e8d92cc5da854bb379",
+      "bytes": 2073644,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a08_pink_noise",
+        "testId": "A08",
+        "segments": [
+          {
+            "type": "noise",
+            "color": "pink",
+            "band": [100, 8000],
+            "seed": 868,
+            "dur": 3.0,
+            "route": "L"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "noise",
+            "color": "pink",
+            "band": [100, 8000],
+            "seed": 868,
+            "dur": 3.0,
+            "route": "R"
+          },
+          {
+            "type": "gap"
+          },
+          {
+            "type": "noise",
+            "color": "pink",
+            "band": [100, 8000],
+            "seed": 868,
+            "dur": 3.0,
+            "route": "LR"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 518400,
+        "durationSec": 10.8,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-31.844, -31.844]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a09_bursts.wav",
+      "kind": "audio",
+      "testId": "A09",
+      "sha256": "4e514524ccca917c66135efd183840b901e4a0a5fad7e20d9c0facd596f2dacc",
+      "bytes": 996524,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a09_bursts",
+        "testId": "A09",
+        "segments": [
+          {
+            "type": "repeat",
+            "count": 3,
+            "segments": [
+              {
+                "type": "burst",
+                "freq": 2000,
+                "cycles": 20,
+                "route": "L"
+              },
+              {
+                "type": "gap",
+                "dur": 0.5
+              }
+            ]
+          },
+          {
+            "type": "repeat",
+            "count": 3,
+            "segments": [
+              {
+                "type": "burst",
+                "freq": 2000,
+                "cycles": 20,
+                "route": "R"
+              },
+              {
+                "type": "gap",
+                "dur": 0.5
+              }
+            ]
+          },
+          {
+            "type": "repeat",
+            "count": 3,
+            "segments": [
+              {
+                "type": "burst",
+                "freq": 2000,
+                "cycles": 20,
+                "route": "LR"
+              },
+              {
+                "type": "gap",
+                "dur": 0.5
+              }
+            ]
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 249120,
+        "durationSec": 5.19,
+        "peakDbfs": [-18.011, -18.011],
+        "rmsDbfs": [-44.649, -44.649]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a10_silence.wav",
+      "kind": "audio",
+      "testId": "A10",
+      "sha256": "c5f5b94f6900524f13910b578b94b488e506b21cfc58b718fc648d468ac1e51a",
+      "bytes": 960044,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a10_silence",
+        "testId": "A10",
+        "leadInSec": 0,
+        "tailSec": 0,
+        "segments": [
+          {
+            "type": "silence",
+            "dur": 5.0
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 240000,
+        "durationSec": 5.0,
+        "peakDbfs": [null, null],
+        "rmsDbfs": [null, null]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "audio/a11_sync_beep.wav",
+      "kind": "audio",
+      "testId": "A11",
+      "sha256": "578c378adb7f378684c7cba30e2ca41f4d86337dad96db742030c29d7ad3e3e1",
+      "bytes": 19244,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "params": {
+        "id": "a11_sync_beep",
+        "testId": "A11",
+        "leadInSec": 0,
+        "tailSec": 0,
+        "fadeMs": 20,
+        "segments": [
+          {
+            "type": "tone",
+            "freq": 1000,
+            "dur": 0.1,
+            "route": "LR"
+          }
+        ]
+      },
+      "audio": {
+        "format": "wav-pcm16le",
+        "sampleRate": 48000,
+        "channels": 2,
+        "frames": 4800,
+        "durationSec": 0.1,
+        "peakDbfs": [-18.0, -18.0],
+        "rmsDbfs": [-22.26, -22.26]
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "patterns/d01_monoscope_1280x720.png",
+      "kind": "pattern",
+      "testId": "D01",
+      "sha256": "57e2252de58e10910dec43c7df81d3bde3a0a7847ba4ec3ffd94162b3c018dc0",
+      "bytes": 20700,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "renderer": "monoscope",
+      "params": {},
+      "image": {
+        "format": "png-rgb8-srgb",
+        "width": 1280,
+        "height": 720,
+        "pixelSha256": "96969ccc8056945d71911d773a34823003ebb232c50f6cac77ce397fa6b6bfd8"
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "patterns/d01_monoscope_1920x1080.png",
+      "kind": "pattern",
+      "testId": "D01",
+      "sha256": "a0919742b8609c2ff5a290161b5b15e7791d112f1db4d4fd0b3b60106d750655",
+      "bytes": 42654,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "renderer": "monoscope",
+      "params": {},
+      "image": {
+        "format": "png-rgb8-srgb",
+        "width": 1920,
+        "height": 1080,
+        "pixelSha256": "0f3b446486edfe503e5ab60dedf7333b96ba7c1be37ee7107799245480dc6bcc"
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "patterns/d01_monoscope_1080x1920.png",
+      "kind": "pattern",
+      "testId": "D01",
+      "sha256": "3c372bd4afa72529289770aba248e29458ab1f2f9e8727a8f8800110b7dee38b",
+      "bytes": 40866,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "renderer": "monoscope",
+      "params": {},
+      "image": {
+        "format": "png-rgb8-srgb",
+        "width": 1080,
+        "height": 1920,
+        "pixelSha256": "30b1f6a22599f0149992cbe33f03957b31d38e5b7dabeed042bad069f9379932"
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "patterns/d08_text_whiteonblack_1920x1080.png",
+      "kind": "pattern",
+      "testId": "D08",
+      "sha256": "e128972ba94f722f062378ab10f4c0da9ff5afc7c669c2a5ff54c5d14a57d1bb",
+      "bytes": 44201,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "renderer": "text",
+      "params": {
+        "mode": "whiteOnBlack"
+      },
+      "image": {
+        "format": "png-rgb8-srgb",
+        "width": 1920,
+        "height": 1080,
+        "pixelSha256": "8550d7183640fba2b17846ce82fcf0d14fc34f3f55f3ad8a7e90f2003e5ed974"
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "patterns/d08_text_blackonwhite_1920x1080.png",
+      "kind": "pattern",
+      "testId": "D08",
+      "sha256": "f672c4ca0b8dcb6310a12a2fb7aa4a6e64f99b3b8c8fe717d6f71d864fb15e87",
+      "bytes": 45093,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "renderer": "text",
+      "params": {
+        "mode": "blackOnWhite"
+      },
+      "image": {
+        "format": "png-rgb8-srgb",
+        "width": 1920,
+        "height": 1080,
+        "pixelSha256": "d86145fd865ab8a94aa570a6298239e03abf330821ea5c2b1f4d78afbcc9214c"
+      },
+      "license": "CC0-1.0"
+    },
+    {
+      "path": "patterns/d08_text_color_1920x1080.png",
+      "kind": "pattern",
+      "testId": "D08",
+      "sha256": "8767d7d139a65398fc7c8a7a8a85f38d7d245af1d32ea99210c4a579900593e0",
+      "bytes": 48837,
+      "generator": "tools/generate_assets.py 1.0.0",
+      "renderer": "text",
+      "params": {
+        "mode": "color"
+      },
+      "image": {
+        "format": "png-rgb8-srgb",
+        "width": 1920,
+        "height": 1080,
+        "pixelSha256": "68e14611696a8e90d5b89cbce11fabf47d04ad211cddbec03e3420339a1dd2f2"
+      },
+      "license": "CC0-1.0"
+    }
+  ]
+}

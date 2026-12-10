@@ -1,0 +1,12 @@
+{
+  "name": "elf-mn1-test-suite-web",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "ELF-MN1 Test Suite – Web edition (2D display and audio). No runtime dependencies.",
+  "scripts": {
+    "sync": "python3 ../tools/sync_web.py",
+    "test": "node --test",
+    "serve": "python3 ../tools/serve_web.py"
+  }
+}

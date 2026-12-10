@@ -1,0 +1,569 @@
+{
+  "schemaVersion": 1,
+  "generator": "tools/generate_assets.py 1.0.0",
+  "signals": [
+    {
+      "id": "a01_lr_440hz",
+      "testId": "A01",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 86400,
+          "route": "L",
+          "freq": 440
+        },
+        {
+          "type": "gap",
+          "start": 86400,
+          "end": 115200
+        },
+        {
+          "type": "tone",
+          "start": 115200,
+          "end": 187200,
+          "route": "R",
+          "freq": 440
+        },
+        {
+          "type": "gap",
+          "start": 187200,
+          "end": 216000
+        },
+        {
+          "type": "tone",
+          "start": 216000,
+          "end": 288000,
+          "route": "LR",
+          "freq": 440
+        }
+      ]
+    },
+    {
+      "id": "a01_lr_1khz",
+      "testId": "A01",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 86400,
+          "route": "L",
+          "freq": 1000
+        },
+        {
+          "type": "gap",
+          "start": 86400,
+          "end": 115200
+        },
+        {
+          "type": "tone",
+          "start": 115200,
+          "end": 187200,
+          "route": "R",
+          "freq": 1000
+        },
+        {
+          "type": "gap",
+          "start": 187200,
+          "end": 216000
+        },
+        {
+          "type": "tone",
+          "start": 216000,
+          "end": 288000,
+          "route": "LR",
+          "freq": 1000
+        }
+      ]
+    },
+    {
+      "id": "a02_phase_500hz",
+      "testId": "A02",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 110400,
+          "route": "LR",
+          "freq": 500
+        },
+        {
+          "type": "gap",
+          "start": 110400,
+          "end": 139200
+        },
+        {
+          "type": "tone",
+          "start": 139200,
+          "end": 235200,
+          "route": "L-R",
+          "freq": 500
+        }
+      ]
+    },
+    {
+      "id": "a02_phase_noise",
+      "testId": "A02",
+      "regions": [
+        {
+          "type": "noise",
+          "start": 14400,
+          "end": 110400,
+          "route": "LR",
+          "color": "white",
+          "seed": 2026
+        },
+        {
+          "type": "gap",
+          "start": 110400,
+          "end": 139200
+        },
+        {
+          "type": "noise",
+          "start": 139200,
+          "end": 235200,
+          "route": "L-R",
+          "color": "white",
+          "seed": 2026
+        }
+      ]
+    },
+    {
+      "id": "a03_pan_steps",
+      "testId": "A03",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 72000,
+          "route": "pan",
+          "freq": 500,
+          "pan": -1.0
+        },
+        {
+          "type": "gap",
+          "start": 72000,
+          "end": 100800
+        },
+        {
+          "type": "tone",
+          "start": 100800,
+          "end": 158400,
+          "route": "pan",
+          "freq": 500,
+          "pan": -0.5
+        },
+        {
+          "type": "gap",
+          "start": 158400,
+          "end": 187200
+        },
+        {
+          "type": "tone",
+          "start": 187200,
+          "end": 244800,
+          "route": "pan",
+          "freq": 500,
+          "pan": 0.0
+        },
+        {
+          "type": "gap",
+          "start": 244800,
+          "end": 273600
+        },
+        {
+          "type": "tone",
+          "start": 273600,
+          "end": 331200,
+          "route": "pan",
+          "freq": 500,
+          "pan": 0.5
+        },
+        {
+          "type": "gap",
+          "start": 331200,
+          "end": 360000
+        },
+        {
+          "type": "tone",
+          "start": 360000,
+          "end": 417600,
+          "route": "pan",
+          "freq": 500,
+          "pan": 1.0
+        }
+      ]
+    },
+    {
+      "id": "a04_levels_1khz",
+      "testId": "A04",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 62400,
+          "route": "LR",
+          "freq": 1000,
+          "peakDbfs": -30
+        },
+        {
+          "type": "gap",
+          "start": 62400,
+          "end": 91200
+        },
+        {
+          "type": "tone",
+          "start": 91200,
+          "end": 139200,
+          "route": "LR",
+          "freq": 1000,
+          "peakDbfs": -24
+        },
+        {
+          "type": "gap",
+          "start": 139200,
+          "end": 168000
+        },
+        {
+          "type": "tone",
+          "start": 168000,
+          "end": 216000,
+          "route": "LR",
+          "freq": 1000,
+          "peakDbfs": -18
+        },
+        {
+          "type": "gap",
+          "start": 216000,
+          "end": 244800
+        },
+        {
+          "type": "tone",
+          "start": 244800,
+          "end": 292800,
+          "route": "LR",
+          "freq": 1000,
+          "peakDbfs": -12
+        },
+        {
+          "type": "gap",
+          "start": 292800,
+          "end": 321600
+        },
+        {
+          "type": "tone",
+          "start": 321600,
+          "end": 369600,
+          "route": "LR",
+          "freq": 1000,
+          "peakDbfs": -6
+        }
+      ]
+    },
+    {
+      "id": "a05_clip_compare",
+      "testId": "A05",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 110400,
+          "route": "LR",
+          "freq": 440,
+          "peakDbfs": -12
+        },
+        {
+          "type": "gap",
+          "start": 110400,
+          "end": 139200
+        },
+        {
+          "type": "tone",
+          "start": 139200,
+          "end": 235200,
+          "route": "LR",
+          "freq": 440,
+          "clip": 0.35,
+          "rmsMatchPeakDbfs": -12
+        }
+      ]
+    },
+    {
+      "id": "a06_sweep_100_12k",
+      "testId": "A06",
+      "regions": [
+        {
+          "type": "sweep",
+          "start": 14400,
+          "end": 494400,
+          "route": "LR",
+          "f0": 100,
+          "f1": 12000
+        }
+      ]
+    },
+    {
+      "id": "a07_freq_steps",
+      "testId": "A07",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 14400,
+          "end": 62400,
+          "route": "LR",
+          "freq": 100
+        },
+        {
+          "type": "gap",
+          "start": 62400,
+          "end": 86400
+        },
+        {
+          "type": "tone",
+          "start": 86400,
+          "end": 134400,
+          "route": "LR",
+          "freq": 250
+        },
+        {
+          "type": "gap",
+          "start": 134400,
+          "end": 158400
+        },
+        {
+          "type": "tone",
+          "start": 158400,
+          "end": 206400,
+          "route": "LR",
+          "freq": 500
+        },
+        {
+          "type": "gap",
+          "start": 206400,
+          "end": 230400
+        },
+        {
+          "type": "tone",
+          "start": 230400,
+          "end": 278400,
+          "route": "LR",
+          "freq": 1000
+        },
+        {
+          "type": "gap",
+          "start": 278400,
+          "end": 302400
+        },
+        {
+          "type": "tone",
+          "start": 302400,
+          "end": 350400,
+          "route": "LR",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 350400,
+          "end": 374400
+        },
+        {
+          "type": "tone",
+          "start": 374400,
+          "end": 422400,
+          "route": "LR",
+          "freq": 4000
+        },
+        {
+          "type": "gap",
+          "start": 422400,
+          "end": 446400
+        },
+        {
+          "type": "tone",
+          "start": 446400,
+          "end": 494400,
+          "route": "LR",
+          "freq": 8000
+        }
+      ]
+    },
+    {
+      "id": "a08_pink_noise",
+      "testId": "A08",
+      "regions": [
+        {
+          "type": "noise",
+          "start": 14400,
+          "end": 158400,
+          "route": "L",
+          "color": "pink",
+          "seed": 868
+        },
+        {
+          "type": "gap",
+          "start": 158400,
+          "end": 187200
+        },
+        {
+          "type": "noise",
+          "start": 187200,
+          "end": 331200,
+          "route": "R",
+          "color": "pink",
+          "seed": 868
+        },
+        {
+          "type": "gap",
+          "start": 331200,
+          "end": 360000
+        },
+        {
+          "type": "noise",
+          "start": 360000,
+          "end": 504000,
+          "route": "LR",
+          "color": "pink",
+          "seed": 868
+        }
+      ]
+    },
+    {
+      "id": "a09_bursts",
+      "testId": "A09",
+      "regions": [
+        {
+          "type": "burst",
+          "start": 14400,
+          "end": 14880,
+          "route": "L",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 14880,
+          "end": 38880
+        },
+        {
+          "type": "burst",
+          "start": 38880,
+          "end": 39360,
+          "route": "L",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 39360,
+          "end": 63360
+        },
+        {
+          "type": "burst",
+          "start": 63360,
+          "end": 63840,
+          "route": "L",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 63840,
+          "end": 87840
+        },
+        {
+          "type": "burst",
+          "start": 87840,
+          "end": 88320,
+          "route": "R",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 88320,
+          "end": 112320
+        },
+        {
+          "type": "burst",
+          "start": 112320,
+          "end": 112800,
+          "route": "R",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 112800,
+          "end": 136800
+        },
+        {
+          "type": "burst",
+          "start": 136800,
+          "end": 137280,
+          "route": "R",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 137280,
+          "end": 161280
+        },
+        {
+          "type": "burst",
+          "start": 161280,
+          "end": 161760,
+          "route": "LR",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 161760,
+          "end": 185760
+        },
+        {
+          "type": "burst",
+          "start": 185760,
+          "end": 186240,
+          "route": "LR",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 186240,
+          "end": 210240
+        },
+        {
+          "type": "burst",
+          "start": 210240,
+          "end": 210720,
+          "route": "LR",
+          "freq": 2000
+        },
+        {
+          "type": "gap",
+          "start": 210720,
+          "end": 234720
+        }
+      ]
+    },
+    {
+      "id": "a10_silence",
+      "testId": "A10",
+      "regions": [
+        {
+          "type": "silence",
+          "start": 0,
+          "end": 240000
+        }
+      ]
+    },
+    {
+      "id": "a11_sync_beep",
+      "testId": "A11",
+      "regions": [
+        {
+          "type": "tone",
+          "start": 0,
+          "end": 4800,
+          "route": "LR",
+          "freq": 1000
+        }
+      ]
+    }
+  ]
+}

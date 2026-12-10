@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 2,
+  "id": "monoscope-v2",
+  "description": "D01 独自の円形テストカード。格子のセル g = floor(min(W,H) / cellDivisor) を単位に配置する。手順は docs/wiki/10-Pattern-Algorithms.md。",
+  "cellDivisor": 14,
+  "background": [88, 88, 88],
+  "grid": [224, 224, 224],
+  "circleCells": 6,
+  "textScaleDivisor": 360,
+  "bands": [
+    {"rows": [-6, -5], "type": "fill", "color": [0, 0, 0], "text": "ELF-MN1 TEST SUITE"},
+    {"rows": [-5, -3], "type": "renderer", "renderer": "colorBars", "params": {"level": 255}},
+    {"rows": [-3, -2], "type": "renderer", "renderer": "gradient", "params": {"steps": 6, "channel": "gray"}},
+    {"rows": [-2, -1], "type": "burst", "periods": [2, 3, 4, 6, 8, 12]},
+    {"rows": [-1, 1], "type": "split", "colors": [[255, 255, 255], [0, 0, 0]]},
+    {"rows": [1, 2], "type": "renderer", "renderer": "gradient", "params": {"steps": 0, "channel": "gray"}},
+    {"rows": [2, 3], "type": "levels", "levels": [0, 2, 4, 8, 16, 32, 223, 239, 247, 251, 253, 255]},
+    {"rows": [3, 4], "type": "stripes", "colors": [[255, 0, 0], [0, 255, 0], [0, 0, 255]]},
+    {"rows": [4, 5], "type": "renderer", "renderer": "colorBars", "params": {"level": 191}},
+    {"rows": [5, 6], "type": "fill", "color": [0, 0, 0], "text": "{W}X{H} {ID}"}
+  ],
+  "blockSets": [
+    {
+      "-2": [[0, 0, 0], [36, 36, 36], [73, 73, 73], [109, 109, 109]],
+      "-1": [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]],
+      "0": [{"periodPx": 2, "orientation": "vertical"}, {"periodPx": 2, "orientation": "horizontal"}, {"periodPx": 4, "orientation": "vertical"}, {"periodPx": 4, "orientation": "horizontal"}],
+      "1": [[0, 255, 255], [255, 0, 255], [255, 255, 0], [0, 0, 0]],
+      "2": [[146, 146, 146], [182, 182, 182], [219, 219, 219], [255, 255, 255]]
+    },
+    {
+      "-2": [[146, 146, 146], [182, 182, 182], [219, 219, 219], [255, 255, 255]],
+      "-1": [[0, 0, 0], [4, 4, 4], [8, 8, 8], [16, 16, 16]],
+      "0": [{"periodPx": 2, "orientation": "checker"}, {"periodPx": 4, "orientation": "checker"}, {"periodPx": 8, "orientation": "vertical"}, {"periodPx": 8, "orientation": "horizontal"}],
+      "1": [[239, 239, 239], [247, 247, 247], [251, 251, 251], [255, 255, 255]],
+      "2": [[0, 0, 0], [36, 36, 36], [73, 73, 73], [109, 109, 109]]
+    }
+  ]
+}
