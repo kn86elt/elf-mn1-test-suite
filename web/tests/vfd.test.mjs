@@ -6,7 +6,7 @@ import {
   decayFactor, findAutoTrigger, findBurstOnset, findLatestBurstCapture, flickerGain,
   FRONT_PANEL_COLOR, SCOPE_PHOSPHOR, TUBE_RECTS, VFD_TUBE, VFD_TUBE_RED,
   loadVfdLook, meterLitCount, meterPeakIndex, meterRedStart, meterSegmentCount, normalizeVfdColor,
-  normalizeVfdSwitch, saveVfdLook, tubeSegments, tubeTexts, tubeWindows,
+  normalizeVfdSwitch, rectsOutside, saveVfdLook, tubeSegments, tubeTexts, tubeWindows,
   vectorTextLines, vectorTextStart, waveDivisionLabel, waveRangeDb, waveSampleAt, waveTimeAxis,
   waveTimeDivision, waveWindowSamples,
 } from '../src/ui/vfd.js';
@@ -173,6 +173,24 @@ test('every text and segment of the tube lies inside a window of the front panel
   }
 });
 
+test('the shine on the front panel covers everything outside its windows exactly once', () => {
+  const area = { left: 2, top: 3, right: 40, bottom: 30 };
+  const holes = [
+    { left: 5, top: 0, right: 30, bottom: 6 }, // over the upper edge
+    { left: 8, top: 10, right: 20, bottom: 18 }, { left: 25, top: 14, right: 50, bottom: 24 }, // side by side, over the right edge
+    { left: 60, top: 0, right: 70, bottom: 30 }, // outside
+  ];
+  const within = (r, x, y) => x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  for (const list of [holes, []]) {
+    const parts = rectsOutside(area, list);
+    for (let y = 0; y < 35; y++) for (let x = 0; x < 75; x++) {
+      const expected = within(area, x, y) && !list.some((h) => within(h, x, y)) ? 1 : 0;
+      assert.equal(parts.filter((p) => within(p, x, y)).length, expected, `${x}, ${y}`);
+    }
+  }
+  assert.deepEqual(rectsOutside(area, []), [area]);
+});
+
 test('the look is read from storage, and only "off" switches the texture or the panel off', () => {
   assert.equal(normalizeVfdSwitch(null), true);
   assert.equal(normalizeVfdSwitch('on'), true);
@@ -184,12 +202,12 @@ test('the look is read from storage, and only "off" switches the texture or the 
   const use = (storage) => Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
   try {
     use({ getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) });
-    assert.deepEqual(loadVfdLook(), { color: 'cyan', texture: true, panel: true });
-    saveVfdLook({ color: 'amber', texture: false, panel: false });
-    assert.deepEqual(Object.fromEntries(store), { 'mn1ts.vfdColor': 'amber', 'mn1ts.vfdTexture': 'off', 'mn1ts.vfdPanel': 'off' });
+    assert.deepEqual(loadVfdLook(), { color: 'cyan', texture: true, panel: true, light: false });
+    saveVfdLook({ color: 'amber', texture: false, panel: false, light: true });
+    assert.deepEqual(Object.fromEntries(store), { 'mn1ts.vfdColor': 'amber', 'mn1ts.vfdTexture': 'off', 'mn1ts.vfdPanel': 'off', 'mn1ts.vfdLight': 'on' });
     use({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
-    saveVfdLook({ color: 'blue', texture: true, panel: false });
-    assert.deepEqual(loadVfdLook(), { color: 'blue', texture: true, panel: false });
+    saveVfdLook({ color: 'blue', texture: true, panel: false, light: true });
+    assert.deepEqual(loadVfdLook(), { color: 'blue', texture: true, panel: false, light: true });
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else delete globalThis.localStorage;

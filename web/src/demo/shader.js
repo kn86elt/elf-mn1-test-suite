@@ -26,8 +26,6 @@ function sceneConstants() {
     'const float PANEL_X_MAX = ' + glslFloat(panel.xMax) + ';',
     'const float PANEL_Y_MIN = ' + glslFloat(panel.yMin) + ';',
     'const float PANEL_Y_MAX = ' + glslFloat(panel.yMax) + ';',
-    'const float BALL_RADIUS = ' + glslFloat(ball.radius) + ';',
-    'const float BALL_RESTING_HEIGHT = ' + glslFloat(ball.restingHeight) + ';',
     'const float BALL_CHECKER_PERIOD = ' + glslFloat(ball.checkerPeriod) + ';',
     'const vec3 CHECKER_AXIS_RAW = ' + glslVec3(ball.checkerAxis) + ';',
     'const float SCENE_RAY_OFFSET = ' + glslFloat(reflection.offset) + ';',
@@ -107,6 +105,7 @@ uniform vec2 u_size;
 uniform float u_time;
 uniform vec3 u_balls[${SCENE.ball.maxBalls}];
 uniform int u_ball_count;
+uniform float u_ball_radius;
 uniform float u_checker_phase;
 uniform int u_material;
 uniform int u_floor_cells;
@@ -146,7 +145,7 @@ void consider(inout SurfaceHit best, SurfaceHit candidate) { if (candidate.t < b
 float sphereDistance(vec3 origin, vec3 direction, vec3 center) {
   vec3 q = origin - center;
   float b = dot(q, direction);
-  float disc = b * b - (dot(q, q) - BALL_RADIUS * BALL_RADIUS);
+  float disc = b * b - (dot(q, q) - u_ball_radius * u_ball_radius);
   if (disc < 0.0) return FAR_DISTANCE;
   float root = sqrt(disc);
   float near_t = -b - root;
@@ -269,7 +268,7 @@ vec3 environmentColor(vec3 origin, vec3 direction) {
 }
 
 vec3 checkerColor(vec3 point, vec3 center) {
-  vec3 q = (point - center) / BALL_RADIUS;
+  vec3 q = (point - center) / u_ball_radius;
   vec3 axis = checkerAxis();
   float c = cos(-u_checker_phase), s = sin(-u_checker_phase);
   vec3 rotated = q * c + cross(axis, q) * s + axis * (dot(axis, q) * (1.0 - c));
@@ -291,7 +290,7 @@ void glassPath(vec3 point, vec3 normal, vec3 incoming, vec3 center, out vec3 exi
   vec3 entering = refractDirection(incoming, normal, 1.0 / GLASS_IOR);
   float distance = -2.0 * dot(point - center, entering);
   exitPoint = point + entering * distance;
-  vec3 exitNormal = (exitPoint - center) / BALL_RADIUS;
+  vec3 exitNormal = (exitPoint - center) / u_ball_radius;
   exiting = refractDirection(entering, -exitNormal, GLASS_IOR);
 }
 

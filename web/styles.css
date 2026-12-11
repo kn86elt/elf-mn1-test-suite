@@ -80,6 +80,7 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 #hud dd { margin: 0; }
 #hud .params { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin: .6em 0; }
 #hud .params label.active { color: var(--accent); }
+#hud .params [hidden] { display: none; }
 #hud .crt-params { margin: .4em 0 .7em; }
 #hud .crt-control { display: grid; grid-template-columns: minmax(0, 1fr) 4.5em; gap: 8px; align-items: center; }
 #hud .crt-control input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
@@ -100,23 +101,16 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 #hud .watch-label { margin: .7em 0 0; font-size: .9rem; }
 #hud .watch-label + p { margin-top: .15em; }
 
-/* Audio tests use a persistent help column and a separate display area. */
-#stage.split {
-  display: grid;
-  grid-template-columns: clamp(300px, 34%, 440px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  touch-action: pan-y;
-}
+/* Audio tests use a persistent help column and a separate display area. Placed directly, not with a grid:
+   Safari 14 treats the height of a grid on this fixed element as unknown and shrinks its rows to their contents. */
+#stage.split { --hud-width: clamp(300px, 34%, 440px); touch-action: pan-y; }
 #stage.split #hud {
-  position: relative; inset: auto; grid-column: 1; grid-row: 1; z-index: 2;
-  width: auto; height: 100%; max-height: none; border-radius: 0; overflow: hidden;
+  top: 0; left: 0; z-index: 2; width: var(--hud-width); height: 100%; max-height: none; border-radius: 0;
   background: #11161b; backdrop-filter: none;
-  touch-action: pan-y;
 }
-#stage.split #audioview { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; }
-#stage.split #screen {
-  position: relative; inset: auto; grid-column: 2; grid-row: 1; z-index: 1;
-  width: 100%; height: 100%;
+#stage.split #audioview, #stage.split #screen {
+  position: absolute; top: 0; right: auto; bottom: auto; left: var(--hud-width);
+  width: calc(100% - var(--hud-width)); height: 100%;
 }
 #stage.split.audio-pcm #screen { display: none; }
 
@@ -155,16 +149,16 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 
 .audio-view {
   --vfd-lit: #78d8cf; --vfd-ghost: #0f2422; --vfd-legend: #549a94; --vfd-red: #d86b62; --vfd-region: rgb(46, 89, 85); --vfd-glow: #78d8cf59;
-  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px;
+  position: relative; display: flex; flex-direction: column;
   min-width: 0; min-height: 0; overflow: hidden; padding: clamp(8px, 1.5vw, 18px);
   background: #000; color: var(--vfd-legend);
 }
 .audio-view[hidden] { display: none; }
-.audio-heading { position: relative; min-width: 0; min-height: 0; }
+.audio-heading { position: relative; flex: none; min-width: 0; }
 .audio-view.has-panel .audio-heading { padding: 8px 12px 4px; }
 .audio-timeline { margin-top: 8px; }
 /* The canvas lies behind the heading and draws the rack where this empty box is; clicks go through to it. */
-.audio-rack { min-width: 0; min-height: 0; pointer-events: none; }
+.audio-rack { flex: 1 1 0; min-width: 0; min-height: 0; margin-top: 8px; pointer-events: none; }
 .audio-headline {
   min-height: 1.35em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--vfd-lit); font-family: ui-monospace, Consolas, monospace;
@@ -187,11 +181,12 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 .audio-axis-tick.start { transform: none; }
 .audio-axis-tick.end { transform: translateX(-100%); }
 .audio-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: #000; }
+.audio-still { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.audio-still[hidden] { display: none; }
 
 @media (max-aspect-ratio: 1/1) {
-  #stage.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 60% 40%; }
-  #stage.split #audioview, #stage.split #screen { grid-column: 1; grid-row: 1; }
-  #stage.split #hud { grid-column: 1; grid-row: 2; padding: 10px 12px; }
+  #stage.split #audioview, #stage.split #screen { left: 0; width: 100%; height: 60%; }
+  #stage.split #hud { top: 60%; width: 100%; height: 40%; padding: 10px 12px; }
   #stage.split #hud > .hud-actions { margin-top: .35em; padding-top: .35em; }
   #stage.split #hud .hud-actions .row { gap: 6px; margin: 6px 0; }
 }

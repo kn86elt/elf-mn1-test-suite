@@ -16,6 +16,13 @@ test('the source avoids features that older browsers lack', async () => {
   assert.equal(main.match(/^import .*$/m)[0], "import './core/compat.js';");
 });
 
+test('the audio screen is not laid out with a grid, whose rows collapse in Safari 14', async () => {
+  const css = await readFile(new URL('styles.css', web), 'utf8');
+  const rules = css.match(/[^{}]*(?:#stage|\.audio-view)[^{}]*\{[^{}]*\}/g);
+  assert.ok(rules.length > 10);
+  for (const rule of rules) assert.doesNotMatch(rule, /display:\s*grid|grid-template|grid-row/, rule);
+});
+
 test('missing built-ins are added, and plain data is copied deeply', async () => {
   const saved = { at: Array.prototype.at, hasOwn: Object.hasOwn };
   delete Array.prototype.at;

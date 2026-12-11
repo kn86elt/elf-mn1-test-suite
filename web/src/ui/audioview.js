@@ -1,11 +1,11 @@
 import { BANDS, PeakHold, bandLevels, blocks, correlation, dbfs, levels } from '../audio/analysis.js';
 import { playbackRegionText, regionLabel } from '../audio/player.js';
 import {
-  SCOPE_PHOSPHOR, TUBE_RECTS, VFD_PALETTE, VFD_RED, automaticScopeMode, chooseRackLayout, chooseWaveTriggerChannel,
+  LIGHT_SCALE, RACK_SIZES, SCOPE_PHOSPHOR, TUBE_RECTS, VFD_PALETTE, VFD_RED, automaticScopeMode, chooseRackLayout, chooseWaveTriggerChannel,
   findAutoTrigger, findLatestBurstCapture, loadVfdLook, mixHex, meterLitCount, meterPeakIndex,
-  meterSegmentCount, tubeBands, tubeWindows, waveDivisionLabel, waveRangeDb, waveSampleAt, waveTimeAxis, waveWindowSamples,
+  meterSegmentCount, rectsOutside, tubeBands, tubeWindows, waveDivisionLabel, waveRangeDb, waveSampleAt, waveTimeAxis, waveWindowSamples,
 } from './vfd.js';
-import { FrontPanel, VfdTube, roundedPath } from './vfdtube.js';
+import { FrontPanel, GLOW_MARGIN, VfdTube, drawTubeFront, roundedPath } from './vfdtube.js';
 import { VectorScope } from './vectorscope.js';
 
 /** Top left corner of the scope's housing on the rack (200 x 250); its screen is 10 units inside. */
@@ -113,6 +113,11 @@ export class AudioView {
     this.canvas.setAttribute('aria-label', 'L・R の蛍光表示管風レベルメーターとスペクトル、ベクタースキャン位相スコープ');
     this.canvas.title = 'クリックで PHASE / WAVE を切り替え';
     this.ctx = this.canvas.getContext('2d');
+    // Only for the light drawing: everything that stands still, over the canvas and painted once.
+    this.still = element('canvas', 'audio-still');
+    this.still.setAttribute('aria-hidden', 'true');
+    this.still.hidden = true;
+    this.stillKey = null;
     this.canvas.addEventListener('click', (event) => {
       if (this.scopeContainsPoint(event.clientX, event.clientY)) {
         this.scopeMode = this.scopeMode === 'phase' ? 'wave' : 'phase';
@@ -122,7 +127,7 @@ export class AudioView {
       this.canvas.style.cursor = this.scopeContainsPoint(event.clientX, event.clientY) ? 'pointer' : '';
     });
     this.canvas.addEventListener('pointerleave', () => { this.canvas.style.cursor = ''; });
-    this.root.replaceChildren(this.canvas, this.heading, this.rack);
+    this.root.replaceChildren(this.canvas, this.still, this.heading, this.rack);
     this.root.hidden = true;
     this.draw = this.draw.bind(this);
   }
@@ -155,6 +160,7 @@ export class AudioView {
     this.vectorscope = null;
     this.tube.release();
     this.frontPanel.release();
+    this.releaseStill();
     this.test = null;
     this.asset = null;
     this.duration = 0;
@@ -173,7 +179,7 @@ export class AudioView {
     this.root.hidden = true;
   }
 
-  /** { color, texture, panel }; works at any time, also while a test plays. */
+  /** { color, texture, panel, light }; works at any time, also while a test plays. */
   setLook(look) {
     this.look = look;
     const colors = VFD_PALETTE[look.color];
@@ -210,7 +216,7 @@ export class AudioView {
   /** Where the rack stands on the canvas, in device pixels. */
   rackLayout() {
     const dpr = window.devicePixelRatio || 1;
-    const area = this.canvas.getBoundingClientRect();
+    const area = this.root.getBoundingClientRect(); // it has no border
     const slot = this.rack.getBoundingClientRect();
     const layout = chooseRackLayout(slot.width * dpr, slot.height * dpr);
     return {
@@ -466,6 +472,11 @@ export class AudioView {
     const width = Math.round(area.width * dpr);
     const height = Math.round(area.height * dpr);
     if (!width || !height || !this.ctx) return;
+    if (this.look.light) {
+      this.drawLight(now, tubeLevels, { width, height, dpr, area, orientation, scale, x, y });
+      return;
+    }
+    this.releaseStill();
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -493,14 +504,94 @@ export class AudioView {
     this.drawScopeGrid(ctx, scale);
   }
 
-  drawFrontPanel(ctx, { width, height, dpr, area, orientation, scale, x, y }) {
+  /**
+   * For slow computers and large windows. The canvas covers only the rack, with at most LIGHT_SCALE pixels per rack
+   * unit, and the browser enlarges it. Front panel, mesh, glass and grid lie on their own canvas in full sharpness
+   * and are painted only when they change; the shine of the tube on the plate is left out.
+   */
+  drawLight(now, tubeLevels, place) {
+    const { dpr, orientation, scale, x, y } = place;
+    if (!scale) return;
+    const { color, texture } = this.look;
+    const tube = TUBE_RECTS[orientation], scope = SCOPE_POSITIONS[orientation], rack = RACK_SIZES[orientation];
+    const s = Math.min(scale, LIGHT_SCALE);
+    const width = Math.ceil(rack.width * s), height = Math.ceil(rack.height * s);
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+    const enlarge = scale / s / dpr;
+    const box = `left:${x / dpr}px;top:${y / dpr}px;right:auto;bottom:auto;width:${width * enlarge}px;height:${height * enlarge}px`;
+    if (this.lightBox !== box) {
+      this.lightBox = box;
+      this.canvas.style.cssText = box;
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+    ctx.setTransform(1, 0, 0, 1, tube.x * s, tube.y * s);
+    if (texture) this.tube.draw(ctx, orientation, s, color, tubeLevels, { front: false });
+    else this.tube.drawFlat(ctx, orientation, s, color, tubeLevels);
+    ctx.setTransform(1, 0, 0, 1, scope.x * s, scope.y * s);
+    this.drawScopeLight(ctx, s, now);
+    this.paintStill(place);
+  }
+
+  paintStill({ width, height, dpr, area, orientation, scale, x, y }) {
+    const { texture, panel } = this.look;
+    const windows = panel ? this.panelWindows({ dpr, area, orientation, scale, x, y }) : [];
+    const key = JSON.stringify([width, height, dpr, orientation, scale, x, y, texture, panel, windows]);
+    if (key === this.stillKey) return;
+    this.stillKey = key;
+    this.still.hidden = false;
+    this.still.width = width; // also clears it
+    this.still.height = height;
+    const ctx = this.still.getContext('2d');
+    const tube = TUBE_RECTS[orientation], scope = SCOPE_POSITIONS[orientation];
+    if (texture) {
+      ctx.save();
+      ctx.setTransform(scale, 0, 0, scale, x + tube.x * scale, y + tube.y * scale);
+      ctx.beginPath();
+      ctx.rect(0, 0, tube.width, tube.height);
+      ctx.clip();
+      drawTubeFront(ctx, orientation, scale);
+      ctx.restore();
+      ctx.save();
+      ctx.setTransform(scale, 0, 0, scale, x + scope.x * scale, y + scope.y * scale);
+      this.drawScopeGlass(ctx);
+      ctx.restore();
+    }
+    if (panel) {
+      ctx.drawImage(this.frontPanel.picture(width, height, dpr, windows, 1.2 * scale), 0, 0);
+      this.frontPanel.release(); // it is on the canvas now
+    }
+    ctx.setTransform(1, 0, 0, 1, x + scope.x * scale, y + scope.y * scale);
+    this.drawScopeGrid(ctx, scale);
+  }
+
+  /** Back to the normal drawing, or the end of the test. */
+  releaseStill() {
+    if (this.lightBox) {
+      this.lightBox = null;
+      this.canvas.style.cssText = '';
+    }
+    if (this.stillKey === null) return;
+    this.stillKey = null;
+    this.still.hidden = true;
+    this.still.width = 0;
+    this.still.height = 0;
+  }
+
+  /** Openings of the front panel: heading, tube and scope. */
+  panelWindows({ dpr, area, orientation, scale, x, y }) {
     const tube = TUBE_RECTS[orientation];
     const scope = SCOPE_POSITIONS[orientation];
     const heading = this.heading.getBoundingClientRect();
     const onRack = (rect, radius) => ({
       x: x + rect.x * scale, y: y + rect.y * scale, width: rect.width * scale, height: rect.height * scale, radius: radius * scale,
     });
-    const windows = [
+    return [
       {
         x: (heading.left - area.left) * dpr, y: (heading.top - area.top) * dpr,
         width: heading.width * dpr, height: heading.height * dpr, radius: 3 * scale,
@@ -508,21 +599,37 @@ export class AudioView {
       ...tubeWindows(orientation).map((w) => onRack({ ...w, x: tube.x + w.x, y: tube.y + w.y }, 3)),
       onRack({ ...SCOPE_SCREEN, x: scope.x + SCOPE_SCREEN.x, y: scope.y + SCOPE_SCREEN.y }, 6),
     ];
+  }
+
+  drawFrontPanel(ctx, place) {
+    const { width, height, dpr, orientation, scale, x, y } = place;
+    const tube = TUBE_RECTS[orientation];
+    const windows = this.panelWindows(place);
     ctx.drawImage(this.frontPanel.picture(width, height, dpr, windows, 1.2 * scale), 0, 0);
     if (!this.look.texture) return;
     // A faint shine of the tube on the plate, outside the windows.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, width, height);
-    for (const w of windows) ctx.rect(w.x, w.y, w.width, w.height);
-    ctx.clip('evenodd');
-    ctx.translate(x + tube.x * scale, y + tube.y * scale);
-    this.tube.addGlow(ctx, scale, 0.10);
-    ctx.restore();
+    const left = x + tube.x * scale, top = y + tube.y * scale, margin = GLOW_MARGIN * scale;
+    const glow = {
+      left: Math.max(0, Math.floor(left - margin)), top: Math.max(0, Math.floor(top - margin)),
+      right: Math.min(width, Math.ceil(left + tube.width * scale + margin)),
+      bottom: Math.min(height, Math.ceil(top + tube.height * scale + margin)),
+    };
+    const holes = windows.map((w) => ({
+      left: Math.round(w.x), top: Math.round(w.y), right: Math.round(w.x + w.width), bottom: Math.round(w.y + w.height),
+    }));
+    for (const part of rectsOutside(glow, holes)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(part.left, part.top, part.right - part.left, part.bottom - part.top);
+      ctx.clip();
+      ctx.translate(left, top);
+      this.tube.addGlow(ctx, scale, 0.10);
+      ctx.restore();
+    }
   }
 
   drawScopeLight(ctx, scale, now) {
-    const { color, texture, panel } = this.look;
+    const { color, texture, panel, light } = this.look;
     const { x, y, width, height } = SCOPE_SCREEN;
     const source = this.vectorscope?.draw({
       width: Math.max(1, Math.round(width * scale)),
@@ -552,15 +659,20 @@ export class AudioView {
     ctx.fill();
     ctx.clip();
     if (source) ctx.drawImage(source, x, y, width, height);
-    if (texture) {
-      const shine = ctx.createLinearGradient(10, 10, 150, 200);
-      shine.addColorStop(0, 'rgba(255,255,255,.07)');
-      shine.addColorStop(0.4, 'rgba(255,255,255,.015)');
-      shine.addColorStop(0.41, 'rgba(255,255,255,0)');
-      ctx.fillStyle = shine;
-      ctx.fillRect(x, y, width, height);
-    }
+    if (texture && !light) this.drawScopeGlass(ctx);
     ctx.restore();
+  }
+
+  /** The reflection on the glass of the scope; it never changes. */
+  drawScopeGlass(ctx) {
+    const { x, y, width, height } = SCOPE_SCREEN;
+    const shine = ctx.createLinearGradient(10, 10, 150, 200);
+    shine.addColorStop(0, 'rgba(255,255,255,.07)');
+    shine.addColorStop(0.4, 'rgba(255,255,255,.015)');
+    shine.addColorStop(0.41, 'rgba(255,255,255,0)');
+    ctx.fillStyle = shine;
+    roundedPath(ctx, x, y, width, height, this.look.panel ? 6 : 4);
+    ctx.fill();
   }
 
   drawScopeGrid(ctx, scale) {

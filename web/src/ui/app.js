@@ -22,7 +22,7 @@ import { GestureRecognizer } from './gestures.js';
 import { loadVfdLook, saveVfdLook, VFD_PALETTE } from './vfd.js';
 import { createPatterns } from '../display/patterns.js';
 import { observeDevicePixels, PixelCanvas } from '../display/canvas.js';
-import { renderReference, SCENE, cycleLook } from '../demo/scene.js';
+import { SCENE, cycleLook, parameterApplies, renderReference } from '../demo/scene.js';
 import { webgl2Supported } from '../demo/gl.js';
 import {
   CRT_DEFAULTS, CRT_DAMPER_WIRES, CRT_MASKS, CRT_MONITORS, formatColorBleed, formatMaskInfo, formatScanlineInfo,
@@ -69,6 +69,10 @@ const fmtColor = (c) => {
 
 export function fmtValue(i18n, name, v) {
   if (name === 'steps' && v === 0) return '連続';
+  if (name === 'ballSize') {
+    const percent = Math.round((v - 1) * 100);
+    return `${percent > 0 ? '+' : percent < 0 ? '-' : '±'}${Math.abs(percent)}%`;
+  }
   const translated = i18n?.paramValues?.[name]?.[String(v)];
   if (translated !== undefined) return translated;
   const c = fmtColor(v);
@@ -103,7 +107,7 @@ export class App {
     this.tab = 'display';
     this.pos = null;
     this.crtPage = 'demo';
-    this.lookPage = false; // the audio panel shows the look of the meters instead of the operations
+    this.lookPage = false; // the audio panel shows the look of the meters; only the user leaves this page
     this.explain = false;
     this.explainBeforeAudio = null;
     this.gesture = null; // how the pending navigation was triggered: key | pointer | wheel | auto | null
@@ -280,11 +284,12 @@ export class App {
   }
 
   autoTick() {
-    const blocked = this.help.isOpen || document.hidden;
+    let blocked = this.help.isOpen || document.hidden;
     if (this.runner.test?.category === 'demo') {
       if (this.demoAuto.update(performance.now(), this.runner.state === 'Running', blocked)) this.cycleDemoLook(1, true);
       return;
     }
+    if (this.lookPage && this.pos && this.flow.next(this.pos).done) blocked = true; // going home would close the page
     const ended = this.runner.state === 'Ready' && this.runner.status()?.lastResult === 'ended';
     if (this.audioMode && this.audioAuto.update(performance.now(), ended, blocked)) this.next('auto');
   }
@@ -352,7 +357,6 @@ export class App {
     this.notice = null;
     const { test, step } = this.flow.at(pos);
     if (test.id === 'M02') this.crtPage = 'demo';
-    if (test !== this.runner.test) this.lookPage = false;
     this.demoAuto.enabled = false;
     this.el.home.hidden = true;
     this.el.stage.hidden = false;
@@ -429,72 +433,52 @@ export class App {
       const select = this.el.hud.querySelector(`#p-${name}`);
       if (select) select.value = String(paramOptions(test, name).indexOf(params[name]));
     }
+    this.showUsedParams();
+  }
+
+  /** The number and the size of the balls share one place: each demo has only one of them. */
+  showUsedParams() {
+    const { test, params } = this.runner;
+    if (test.category !== 'demo') return;
+    for (const name of this.paramNames(test)) {
+      for (const el of this.el.hud.querySelectorAll(`#p-${name}, label[for="p-${name}"]`)) {
+        (el.closest('.crt-control') ?? el).hidden = !parameterApplies(name, params.background);
+      }
+    }
   }
 
   async demoSelfCheck() {
     const handler = this.runner.test?.id === 'M02' ? this.runner.handler : null;
     if (!handler?.snapshot || !handler.gl?.supported) return { passed: false, results: [], error: 'M02 の WebGL2 renderer が開いていません' };
     const results = [];
+    const scenes = [
+      ...this.runner.test.constraints.background.flatMap((background) => [{ background, t: 0.35 }, { background, t: 1.0 }]),
+      { background: 'wall', t: 10.0, balls: 2 },
+      { background: 'wall', t: 30.0, balls: 32 },
+      { background: 'shallow', t: 2.35, ballSize: 2 },
+      { background: 'room', t: 2.35, ballSize: 0.5 },
+    ];
     try {
-      for (const material of this.runner.test.constraints.material) {
-        for (const background of this.runner.test.constraints.background) {
-          for (const t of [0.35, 1.0]) {
-            const params = { ...SCENE.defaults, material, background, aa: 1 };
-            const gpu = await handler.snapshot(t, 64, 36, params);
-            const reference = renderReference(64, 36, t, params);
-            let matched = 0, maxDiff = 0;
-            for (let pixel = 0; pixel < 64 * 36; pixel++) {
-              let pixelMatches = true;
-              for (let channel = 0; channel < 3; channel++) {
-                const i = pixel * 3 + channel;
-                const diff = Math.abs(gpu[i] - reference[i]);
-                maxDiff = Math.max(maxDiff, diff);
-                if (diff > 2) pixelMatches = false;
-              }
-              if (pixelMatches) matched++;
+      for (const { t, ...scene } of scenes) {
+        for (const material of this.runner.test.constraints.material) {
+          const params = { ...SCENE.defaults, ...scene, material, aa: 1 };
+          const gpu = await handler.snapshot(t, 64, 36, params);
+          const reference = renderReference(64, 36, t, params);
+          let matched = 0, maxDiff = 0;
+          for (let pixel = 0; pixel < 64 * 36; pixel++) {
+            let pixelMatches = true;
+            for (let channel = 0; channel < 3; channel++) {
+              const i = pixel * 3 + channel;
+              const diff = Math.abs(gpu[i] - reference[i]);
+              maxDiff = Math.max(maxDiff, diff);
+              if (diff > 2) pixelMatches = false;
             }
-            const matchRatio = matched / (64 * 36);
-            results.push({ material, background, t, matchRatio, maxDiff });
+            if (pixelMatches) matched++;
           }
+          results.push({ material, ...scene, t, matchRatio: matched / (64 * 36), maxDiff });
         }
       }
-      for (const material of this.runner.test.constraints.material) {
-        const background = 'wall', t = 10.0;
-        const params = { ...SCENE.defaults, material, background, balls: 2, aa: 1 };
-        const gpu = await handler.snapshot(t, 64, 36, params);
-        const reference = renderReference(64, 36, t, params);
-        let matched = 0, maxDiff = 0;
-        for (let pixel = 0; pixel < 64 * 36; pixel++) {
-          let pixelMatches = true;
-          for (let channel = 0; channel < 3; channel++) {
-            const i = pixel * 3 + channel;
-            const diff = Math.abs(gpu[i] - reference[i]);
-            maxDiff = Math.max(maxDiff, diff);
-            if (diff > 2) pixelMatches = false;
-          }
-          if (pixelMatches) matched++;
-        }
-        results.push({ material, background, t, matchRatio: matched / (64 * 36), maxDiff });
-      }
-      for (const material of this.runner.test.constraints.material) {
-        const background = 'wall', t = 30.0;
-        const params = { ...SCENE.defaults, material, background, balls: 32, aa: 1 };
-        const gpu = await handler.snapshot(t, 64, 36, params);
-        const reference = renderReference(64, 36, t, params);
-        let matched = 0, maxDiff = 0;
-        for (let pixel = 0; pixel < 64 * 36; pixel++) {
-          let pixelMatches = true;
-          for (let channel = 0; channel < 3; channel++) {
-            const i = pixel * 3 + channel;
-            const diff = Math.abs(gpu[i] - reference[i]);
-            maxDiff = Math.max(maxDiff, diff);
-            if (diff > 2) pixelMatches = false;
-          }
-          if (pixelMatches) matched++;
-        }
-        results.push({ material, background, t, matchRatio: matched / (64 * 36), maxDiff });
-      }
-      return { passed: results.length === 48 && results.every((result) => result.matchRatio >= 0.98), results };
+      return { passed: results.length === 60 && results.every((result) => result.matchRatio >= 0.98), results };
     } catch (error) {
       return { passed: false, results, error: error.message ?? String(error) };
     }
@@ -631,8 +615,14 @@ export class App {
     const isCrtSettings = test.id === 'M02' && this.crtPage === 'crt';
     const crtSettings = r.handler?.crt ?? CRT_DEFAULTS;
     const hasMeters = test.renderer === 'pcm';
-    const isLook = hasMeters && this.lookPage;
+    const isLook = test.category === 'audio' && this.lookPage;
+    if (isLook && this.el.hud.querySelector('#look-color')) {
+      // Auto-run may open the next test while the user is choosing: leave every control as it is.
+      this.updateStatus();
+      return;
+    }
     const paramRows = (isCrtSettings ? [] : this.paramNames(test)).flatMap((name) => {
+      if (name === 'ballSize') return this.buildBallSizeRow(test, params.ballSize);
       const opts = paramOptions(test, name);
       const sel = h('select', {
         id: `p-${name}`,
@@ -643,7 +633,7 @@ export class App {
           this.buildHud();
         },
       }, opts.map((o, k) => h('option', { value: k, selected: JSON.stringify(o) === JSON.stringify(params[name]) }, fmtValue(this.i18n, name, o))));
-      return [h('label', { for: `p-${name}` }, this.i18n.params[name] ?? name), sel];
+      return [h('label', { for: `p-${name}` }, (test.category === 'demo' && this.i18n.demoParams[name]) || (this.i18n.params[name] ?? name)), sel];
     });
     if (test.id === 'M02' && !isCrtSettings) {
       paramRows.push(
@@ -674,7 +664,7 @@ export class App {
           onclick: () => { this.crtPage = isCrtSettings ? 'demo' : 'crt'; this.buildHud(); },
         }, isCrtSettings ? 'デモの設定' : 'CRT効果の設定') : null,
         test.category === 'audio' ? checkbox('auto-run', '自動実行', this.audioAuto.enabled, (on) => { this.audioAuto.enabled = on; }) : null,
-        hasMeters ? h('button', {
+        hasMeters || isLook ? h('button', {
           type: 'button', id: 'look',
           onclick: () => { this.lookPage = !isLook; this.buildHud(); },
         }, isLook ? '操作画面に戻る' : '外観') : null,
@@ -722,13 +712,14 @@ export class App {
     const actions = [playRow, h('div', { class: 'row' },
         h('button', { type: 'button', onclick: () => this.prev('pointer') }, '戻る'),
         h('button', { type: 'button', class: 'primary', onclick: () => this.next('pointer') }, '次へ'),
-        h('button', { type: 'button', onclick: () => this.showHelp(test.id) }, 'ヘルプ'),
+        h('button', { type: 'button', onclick: () => this.showHelp(this.runner.test?.id) }, 'ヘルプ'),
         test.category === 'audio' ? null : h('button', { type: 'button', onclick: () => this.toggleExplain(false) }, '閉じる'),
         h('button', { type: 'button', onclick: () => this.quit() }, '終了'))].filter(Boolean);
     this.el.hud.replaceChildren(
       h('div', { class: 'hud-content' }, ...content),
       h('section', { class: 'hud-actions' }, ...actions),
     );
+    this.showUsedParams();
     this.updateStatus();
   }
 
@@ -751,6 +742,29 @@ export class App {
       ...row('color', '色', Object.entries(VFD_PALETTE).map(([value, { label }]) => [value, label])),
       ...row('texture', 'テクスチャ', [[false, 'オフ'], [true, 'オン']]),
       ...row('panel', 'フロントパネル', [[false, 'なし'], [true, 'あり']]),
+      ...row('light', '描画', [[false, '標準'], [true, '軽量']]),
+    ];
+  }
+
+  /** A double click anywhere in the row brings the normal size back. */
+  buildBallSizeRow(test, value) {
+    const { min, max, step } = test.constraints.ballSize;
+    const shown = h('output', {}, fmtValue(this.i18n, 'ballSize', value));
+    const change = (size) => {
+      shown.textContent = fmtValue(this.i18n, 'ballSize', size);
+      this.runner.setParam('ballSize', size);
+    };
+    const slider = h('input', {
+      id: 'p-ballSize', type: 'range', min, max, step, value,
+      oninput: (e) => change(Number(e.currentTarget.value)),
+    });
+    const ondblclick = () => {
+      slider.value = test.defaults.ballSize;
+      change(test.defaults.ballSize);
+    };
+    return [
+      h('label', { for: 'p-ballSize', ondblclick }, this.i18n.params.ballSize),
+      h('div', { class: 'crt-control', ondblclick }, slider, shown),
     ];
   }
 

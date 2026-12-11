@@ -4,7 +4,9 @@ import {
   ballCenters, camera, clearMotionCache, cycleLook, edgeX, hitAt, layout, motionEvents,
   motionCacheStatsForTest, motionState, refract, renderReference, resolveBallCollisionForTest, SCENE,
   srgbByteToLinear, linearToSrgb, traceBallColor,
+  parameterApplies, resizeBall,
 } from '../src/demo/scene.js';
+import { paramOptions } from '../src/core/catalog.js';
 import { fmtValue } from '../src/ui/app.js';
 import { advanceSceneTime } from '../src/demo/renderer.js';
 import { fragmentShader } from '../src/demo/shader.js';
@@ -662,11 +664,92 @@ test('translated parameter labels include glass and shallow room', () => {
   const i18n = shared('i18n/ja.json');
   assert.equal(fmtValue(i18n, 'material', 'glass'), 'ガラス');
   assert.equal(fmtValue(i18n, 'material', 'gold'), '金');
-  assert.equal(fmtValue(i18n, 'background', 'shallow'), '浅い部屋');
+  assert.equal(fmtValue(i18n, 'background', 'shallow'), 'デモ1(跳ねるボール)');
+  assert.equal(fmtValue(i18n, 'background', 'room'), 'デモ2(奥行きのある部屋)');
+  assert.equal(fmtValue(i18n, 'background', 'wall'), 'デモ3(秩序と混沌)');
+  assert.equal(i18n.params.ballSize, 'ボールサイズ調整');
+  assert.deepEqual([0.5, 0.95, 1, 1.05, 2].map((size) => fmtValue(i18n, 'ballSize', size)), ['-50%', '-5%', '±0%', '+5%', '+100%']);
+  assert.equal(i18n.params.background, '背景'); // D13 has a plain background colour
+  assert.deepEqual(i18n.demoParams, { background: 'デモの種類' });
   assert.equal(i18n.params.balls, 'ボールの数');
   assert.equal(i18n.tests.M02.name, 'チェッカーボードデモ');
-  assert.match(i18n.tests.M02.guide, /奥の壁でボールを増やして/);
+  assert.match(i18n.tests.M02.guide, /デモ3でボールを増やして/);
   assert.match(i18n.tests.M02.watch, /映り込みや影のちらつき/);
+});
+
+test('the demo comes before the material, and each demo has either the number or the size of the balls', () => {
+  for (const id of ['M01', 'M02']) {
+    const item = shared('tests/catalog.json').tests.find((test) => test.id === id);
+    assert.deepEqual(Object.keys(item.constraints).slice(0, 4), ['background', 'material', 'balls', 'ballSize']);
+    assert.equal(item.defaults.ballSize, 1);
+    for (const background of item.constraints.background) {
+      const shown = ['balls', 'ballSize'].filter((name) => parameterApplies(name, background));
+      assert.deepEqual(shown, [background === 'wall' ? 'balls' : 'ballSize']);
+      assert.ok(parameterApplies('material', background));
+    }
+  }
+});
+
+test('a ball of any size stays in the room and never rises higher than the normal one', () => {
+  const options = paramOptions(shared('tests/catalog.json').tests.find((item) => item.id === 'M02'), 'ballSize');
+  assert.equal(options.length, 31);
+  const sizes = options.filter((size, i) => i % 5 === 0 || size === 1.05);
+  for (const aspect of [16 / 9, 4 / 3, 1, 0.5]) for (const floorCells of [8, 10, 12]) for (const background of ['shallow', 'room']) {
+    const normal = layout(background, aspect, floorCells);
+    for (const ballSize of sizes) {
+      const scene = layout(background, aspect, floorCells, ballSize), r = scene.ballRadius;
+      close(r, 0.1 * ballSize, 1e-12);
+      close(scene.gravity, normal.gravity, 1e-9);
+      let lowest = Infinity;
+      for (let i = 0; i <= 1200; i++) {
+        const [x, y, z] = ballCenters(i * 0.05, background, aspect, floorCells, 4, ballSize)[0];
+        assert.ok(Math.abs(x) + r <= scene.Wr + 1e-9 && z - r >= scene.backZ - 1e-9, `${background} ×${ballSize} in the wall`);
+        lowest = Math.min(lowest, y);
+      }
+      assert.ok(lowest >= r - 1e-9 && lowest < r + 0.05, `${background} ×${ballSize} on the floor`);
+      const top = 2 * r + scene.jumpHeight;
+      if (background === 'shallow') assert.ok(top <= 0.2 + normal.jumpHeight + 1e-9);
+      assert.ok(scene.jumpHeight >= 0.12 - 1e-12 && scene.jumpHeight <= normal.jumpHeight);
+    }
+  }
+  assert.deepEqual(layout('wall', 16 / 9, 10, 2), layout('wall', 16 / 9, 10));
+});
+
+test('another ball size leaves the ball in place and keeps its direction', () => {
+  const sizes = paramOptions(shared('tests/catalog.json').tests.find((item) => item.id === 'M02'), 'ballSize');
+  for (const background of ['shallow', 'room']) for (const aspect of [16 / 9, 0.5]) {
+    let size = 1, start = null;
+    for (let i = 0; i < 240; i++) {
+      const t = 0.37 * i, next = sizes[(sizes.indexOf(size) + (Math.floor(i / 30) % 2 ? 30 : 1)) % 31];
+      const at = (time, ballSize, from) => ballCenters(time, background, aspect, 10, 4, ballSize, from)[0];
+      const after = resizeBall(t, background, aspect, 10, size, next, start);
+      if (Math.abs(next - size) < 0.06) {
+        // It moves only when the new size would leave it outside: then it goes just inside.
+        const before = at(t, size, start), now = at(t, next, after);
+        const outside = (layout(background, aspect, 10, next).bounds ?? []).some(({ n, d }) => n[0] * before[0] + n[1] * before[2] > d + 1e-9);
+        assert.ok(Math.abs(now[1] - before[1]) < 0.02, `${background} ${size}->${next} height at ${t}: ${before} ${now}`);
+        for (const axis of [0, 2]) assert.ok(outside || Math.abs(now[axis] - before[axis]) < (background === 'shallow' ? 0.02 : 1e-9), `${background} ${size}->${next} axis ${axis} at ${t}: ${before} ${now}`);
+      }
+      const scene = layout(background, aspect, 10, next);
+      for (const later of [0, 0.02, 0.3, 2.9]) {
+        const [x, y, z] = at(t + later, next, after);
+        assert.ok(Math.abs(x) <= scene.Wr - scene.ballRadius + 1e-9 && z >= scene.zBack - 1e-9 && y >= scene.ballRadius - 1e-9, `${background} ×${next} left the room`);
+      }
+      size = next;
+      start = after;
+    }
+    // Back at the start, the normal motion applies again.
+    assert.deepEqual(ballCenters(1, background, aspect, 10, 4, 1.5, start), ballCenters(1, background, aspect, 10, 4, 1.5));
+  }
+  assert.equal(resizeBall(1, 'wall', 16 / 9, 10, 1, 2), null);
+});
+
+test('the speed has steps of 0.25 up to 2', () => {
+  for (const id of ['M01', 'M02']) {
+    const item = shared('tests/catalog.json').tests.find((test) => test.id === id);
+    assert.deepEqual(paramOptions(item, 'speed'), [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
+    assert.equal(item.defaults.speed, 1);
+  }
 });
 
 test('the ball shadow darkens the floor at contact', () => {

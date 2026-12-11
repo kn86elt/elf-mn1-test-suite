@@ -3,7 +3,10 @@ import { BANDS, HALF_OCTAVE_BANDS } from '../audio/analysis.js';
 export const VFD_STORAGE_KEY = 'mn1ts.vfdColor';
 export const VFD_TEXTURE_KEY = 'mn1ts.vfdTexture';
 export const VFD_PANEL_KEY = 'mn1ts.vfdPanel';
+export const VFD_LIGHT_KEY = 'mn1ts.vfdLight';
 export const VFD_DEFAULT_COLOR = 'cyan';
+/** Light drawing: at most this many device pixels per rack unit for what changes in every frame. */
+export const LIGHT_SCALE = 2;
 export const VFD_PALETTE = Object.freeze({
   green: Object.freeze({ label: 'グリーン', lit: '#86d9a6', ghost: '#14231a', legend: '#5d9a75' }),
   amber: Object.freeze({ label: 'アンバー', lit: '#e9b768', ghost: '#271f12', legend: '#a5824b' }),
@@ -65,11 +68,12 @@ export function normalizeVfdSwitch(value) {
   return value !== 'off';
 }
 
-const inMemorySwitch = { [VFD_TEXTURE_KEY]: true, [VFD_PANEL_KEY]: true };
+const inMemorySwitch = { [VFD_TEXTURE_KEY]: true, [VFD_PANEL_KEY]: true, [VFD_LIGHT_KEY]: false };
 
 function loadVfdSwitch(key) {
   try {
-    inMemorySwitch[key] = normalizeVfdSwitch(globalThis.localStorage.getItem(key));
+    const value = globalThis.localStorage.getItem(key);
+    inMemorySwitch[key] = key === VFD_LIGHT_KEY ? value === 'on' : normalizeVfdSwitch(value);
   } catch {
     // Keep the selection in memory when storage is unavailable.
   }
@@ -85,15 +89,19 @@ function saveVfdSwitch(key, on) {
   }
 }
 
-/** How the meters and the scope look: { color, texture, panel }. */
+/** How the meters and the scope look: { color, texture, panel, light }. light is for slow computers and large windows. */
 export function loadVfdLook() {
-  return { color: loadVfdColor(), texture: loadVfdSwitch(VFD_TEXTURE_KEY), panel: loadVfdSwitch(VFD_PANEL_KEY) };
+  return {
+    color: loadVfdColor(), texture: loadVfdSwitch(VFD_TEXTURE_KEY), panel: loadVfdSwitch(VFD_PANEL_KEY),
+    light: loadVfdSwitch(VFD_LIGHT_KEY),
+  };
 }
 
-export function saveVfdLook({ color, texture, panel }) {
+export function saveVfdLook({ color, texture, panel, light }) {
   saveVfdColor(color);
   saveVfdSwitch(VFD_TEXTURE_KEY, texture);
   saveVfdSwitch(VFD_PANEL_KEY, panel);
+  saveVfdSwitch(VFD_LIGHT_KEY, light);
 }
 
 // Positions on the tube, in rack units from its top left corner. The same numbers are in Unity's Vfd.cs.
@@ -124,6 +132,27 @@ export function tubeBands(orientation) {
 export function tubeWindows(orientation) {
   const width = TUBE_RECTS[orientation].width - 16;
   return [[10, 62], [78, 122], [206, 136]].map(([y, height]) => ({ x: 8, y, width, height }));
+}
+
+/**
+ * The parts of a rectangle outside the holes, as rectangles that do not overlap. All are { left, top, right, bottom }
+ * in whole pixels. Drawing inside plain rectangles is far cheaper than clipping to a path with holes.
+ */
+export function rectsOutside(area, holes) {
+  const inside = holes.filter((h) => h.left < area.right && h.right > area.left && h.top < area.bottom && h.bottom > area.top);
+  const rows = [...new Set([area.top, area.bottom, ...inside.flatMap((h) => [h.top, h.bottom])])]
+    .filter((y) => y >= area.top && y <= area.bottom).sort((a, b) => a - b);
+  const list = [];
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const top = rows[i], bottom = rows[i + 1];
+    let left = area.left;
+    for (const hole of inside.filter((h) => h.top <= top && h.bottom >= bottom).sort((a, b) => a.left - b.left)) {
+      if (hole.left > left) list.push({ left, top, right: hole.left, bottom });
+      left = Math.max(left, hole.right);
+    }
+    if (left < area.right) list.push({ left, top, right: area.right, bottom });
+  }
+  return list;
 }
 
 const spectrumCellWidth = (orientation, count) => (TUBE_RECTS[orientation].width - 40 - 3 * (count - 1)) / count;

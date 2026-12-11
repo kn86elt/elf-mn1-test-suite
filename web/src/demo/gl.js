@@ -78,7 +78,7 @@ export class DemoGL {
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     const names = [
-      'u_size', 'u_time', 'u_balls[0]', 'u_ball_count', 'u_checker_phase', 'u_material',
+      'u_size', 'u_time', 'u_balls[0]', 'u_ball_count', 'u_ball_radius', 'u_checker_phase', 'u_material',
       'u_floor_cells', 'u_shadows', 'u_aa', 'u_eye', 'u_fwd', 'u_right', 'u_up',
       'u_light', 'u_wr', 'u_bw', 'u_back_z', 'u_wall_height', 'u_floor_y',
       'u_floor_x', 'u_floor_z', 'u_grid_origin_x', 'u_grid_origin_z', 'u_side_walls',
@@ -126,12 +126,13 @@ export class DemoGL {
     gl.uniform1f(this.uniforms.u_time, t);
     const aspect = width / height;
     const view = camera(width, height, params.background);
-    const scene = layout(params.background, aspect, params.floorCells);
-    const centers = ballCenters(t, params.background, aspect, params.floorCells, params.balls);
+    const scene = layout(params.background, aspect, params.floorCells, params.ballSize);
+    const centers = ballCenters(t, params.background, aspect, params.floorCells, params.balls, params.ballSize, params.motionStart);
     const packedCenters = new Float32Array(SCENE.ball.maxBalls * 3);
     centers.forEach((center, index) => packedCenters.set(center, index * 3));
     gl.uniform3fv(this.uniforms['u_balls[0]'], packedCenters);
     gl.uniform1i(this.uniforms.u_ball_count, centers.length);
+    gl.uniform1f(this.uniforms.u_ball_radius, scene.ballRadius);
     gl.uniform1f(this.uniforms.u_checker_phase, SCENE.angles.tau * t / SCENE.ball.checkerPeriod);
     gl.uniform1i(this.uniforms.u_material, SCENE.materialOrder.indexOf(params.material));
     gl.uniform1i(this.uniforms.u_floor_cells, params.floorCells);

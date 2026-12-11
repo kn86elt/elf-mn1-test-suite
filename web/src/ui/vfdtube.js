@@ -3,7 +3,7 @@
 
 import { FRONT_PANEL_COLOR, TUBE_RECTS, VFD_PALETTE, VFD_RED, VFD_TUBE, VFD_TUBE_RED, tubeSegments, tubeTexts } from './vfd.js';
 
-const GLOW_MARGIN = 16; // rack units around the tube, so that the glow spills over its edge
+export const GLOW_MARGIN = 16; // rack units around the tube, so that the glow spills over its edge
 const GLOW_STEPS = [2, 4, 8, 16];
 const FILAMENTS = [25.5, 56.5, 93.25, 123.75, 154.25, 184.75, 223, 257, 291, 325];
 
@@ -30,6 +30,37 @@ export function roundedPath(ctx, x, y, width, height, radius) {
   ctx.arcTo(x, y + height, x, y, radius);
   ctx.arcTo(x, y, x + width, y, radius);
   ctx.closePath();
+}
+
+/** What lies in front of the light: mesh, filaments and the reflection of the glass. It never changes. */
+export function drawTubeFront(ctx, orientation, scale, decoration = true) {
+  const { width, height } = TUBE_RECTS[orientation];
+  if (decoration) {
+    const pixel = 1 / scale;
+    const step = Math.max(1.5, 3 * pixel);
+    ctx.strokeStyle = 'rgba(0,0,0,.30)';
+    ctx.lineWidth = Math.max(pixel * 0.8, 0.35);
+    ctx.beginPath();
+    for (let x = -height; x < width; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + height * 0.577, height);
+      ctx.moveTo(x + height * 0.577, 0);
+      ctx.lineTo(x, height);
+    }
+    ctx.stroke();
+    for (const y of FILAMENTS) {
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(0, y - 0.35, width, 0.9);
+      ctx.fillStyle = 'rgba(255,118,60,.20)';
+      ctx.fillRect(0, y - 0.2, width, 0.45);
+    }
+  }
+  const shine = ctx.createLinearGradient(0, 0, height * 0.9, height);
+  shine.addColorStop(0, 'rgba(255,255,255,.075)');
+  shine.addColorStop(0.45, 'rgba(255,255,255,.02)');
+  shine.addColorStop(0.46, 'rgba(255,255,255,0)');
+  ctx.fillStyle = shine;
+  ctx.fillRect(0, 0, width, height);
 }
 
 function drawTexts(ctx, orientation, color) {
@@ -66,7 +97,7 @@ export class VfdTube {
   release() {
     if (this.layers) {
       const { back, front, core, textLit, textGlow, glow, down, up } = this.layers;
-      for (const canvas of [back, front, core, textLit, textGlow, glow, ...down, ...up]) freeCanvas(canvas);
+      for (const canvas of [back, front, core, textLit, textGlow, glow, ...down, ...up]) if (canvas) freeCanvas(canvas);
     }
     this.layers = null;
     this.key = null;
@@ -99,8 +130,8 @@ export class VfdTube {
   }
 
   /** Everything that changes only with the size or the colour. */
-  build(orientation, scale, color, decoration) {
-    const key = [orientation, scale, color, decoration].join();
+  build(orientation, scale, color, decoration, withFront) {
+    const key = [orientation, scale, color, decoration, withFront].join();
     if (key === this.key) return this.layers;
     this.release();
     this.key = key;
@@ -124,34 +155,8 @@ export class VfdTube {
       back.ctx.fillRect(segment.x, segment.y, segment.width, segment.height);
     }
 
-    const front = layer();
-    if (decoration) {
-      const f = front.ctx;
-      const pixel = 1 / scale;
-      const step = Math.max(1.5, 3 * pixel);
-      f.strokeStyle = 'rgba(0,0,0,.30)';
-      f.lineWidth = Math.max(pixel * 0.8, 0.35);
-      f.beginPath();
-      for (let x = -height; x < width; x += step) {
-        f.moveTo(x, 0);
-        f.lineTo(x + height * 0.577, height);
-        f.moveTo(x + height * 0.577, 0);
-        f.lineTo(x, height);
-      }
-      f.stroke();
-      for (const y of FILAMENTS) {
-        f.fillStyle = 'rgba(0,0,0,.45)';
-        f.fillRect(0, y - 0.35, width, 0.9);
-        f.fillStyle = 'rgba(255,118,60,.20)';
-        f.fillRect(0, y - 0.2, width, 0.45);
-      }
-    }
-    const shine = front.ctx.createLinearGradient(0, 0, height * 0.9, height);
-    shine.addColorStop(0, 'rgba(255,255,255,.075)');
-    shine.addColorStop(0.45, 'rgba(255,255,255,.02)');
-    shine.addColorStop(0.46, 'rgba(255,255,255,0)');
-    front.ctx.fillStyle = shine;
-    front.ctx.fillRect(0, 0, width, height);
+    const front = withFront ? layer() : null;
+    if (front) drawTubeFront(front.ctx, orientation, scale, decoration);
 
     const textLit = layer();
     drawTexts(textLit.ctx, orientation, css(colors.lit, 0.9));
@@ -162,7 +167,7 @@ export class VfdTube {
     const glowWidth = width + 2 * GLOW_MARGIN;
     const glowHeight = height + 2 * GLOW_MARGIN;
     this.layers = {
-      width, height, back: back.canvas, front: front.canvas, core: layer().canvas, textLit: textLit.canvas, textGlow,
+      width, height, back: back.canvas, front: front?.canvas, core: layer().canvas, textLit: textLit.canvas, textGlow,
       glow: makeCanvas(glowWidth, glowHeight),
       down: GLOW_STEPS.map((k) => makeCanvas(glowWidth / k, glowHeight / k)),
       up: GLOW_STEPS.slice(0, -1).map((k) => makeCanvas(glowWidth / k, glowHeight / k)),
@@ -170,9 +175,12 @@ export class VfdTube {
     return this.layers;
   }
 
-  /** The glowing look. decoration false leaves out the mesh and the filaments (only for checks). */
-  draw(ctx, orientation, scale, color, levels, { decoration = true } = {}) {
-    const layers = this.build(orientation, scale, color, decoration);
+  /**
+   * The glowing look. decoration false leaves out the mesh and the filaments (only for checks);
+   * front false leaves out everything of drawTubeFront, which the light drawing has on its own layer.
+   */
+  draw(ctx, orientation, scale, color, levels, { decoration = true, front = true } = {}) {
+    const layers = this.build(orientation, scale, color, decoration, front);
     const colors = VFD_TUBE[color];
     const core = layers.core.getContext('2d');
     core.setTransform(1, 0, 0, 1, 0, 0);
@@ -212,7 +220,7 @@ export class VfdTube {
     this.addGlow(ctx, scale, 0.72);
     ctx.drawImage(layers.core, 0, 0);
     this.addGlow(ctx, scale, 0.28);
-    ctx.drawImage(layers.front, 0, 0);
+    if (front) ctx.drawImage(layers.front, 0, 0);
     ctx.restore();
   }
 

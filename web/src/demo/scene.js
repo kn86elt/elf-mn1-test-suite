@@ -48,6 +48,7 @@ export const SCENE = Object.freeze({
     checkerPeriod: 3,
     checkerAxis: [0.25, 1, 0.15],
     z: -0.40,
+    lowestJump: 0.12,
   },
   reflection: { offset: 1e-4, fresnelExponent: 5 },
   color: {
@@ -102,7 +103,7 @@ export const SCENE = Object.freeze({
   },
   defaults: {
     material: 'mirror', background: 'shallow', speed: 1, floorCells: 10,
-    shadows: true, resolutionScale: 1, aa: 4, balls: 4,
+    shadows: true, resolutionScale: 1, aa: 4, balls: 4, ballSize: 1,
   },
   materialOrder: ['mirror', 'glass', 'gold', 'checker', 'glossy', 'matte'],
   backgroundOrder: ['shallow', 'room', 'wall'],
@@ -124,6 +125,22 @@ const smoothstep = (lo, hi, x) => {
   const t = clamp((x - lo) / (hi - lo), 0, 1);
   return t * t * (3 - 2 * t);
 };
+
+/** The number of balls matters only with many balls, the size only with a single one. */
+export function parameterApplies(name, background) {
+  if (name === 'balls') return background === 'wall';
+  if (name === 'ballSize') return background !== 'wall';
+  return true;
+}
+
+export function ballRadius(background, ballSize = 1) {
+  return background === 'wall' ? SCENE.ball.radius : SCENE.ball.radius * ballSize;
+}
+
+/** The top of a larger ball rises no higher than that of the normal one, so it stays on the screen. */
+export function jumpHeightFor(normal, radius) {
+  return Math.max(Math.min(normal, SCENE.ball.lowestJump), normal - 2 * Math.max(0, radius - SCENE.ball.radius));
+}
 
 function requireBackground(background) {
   if (!SCENE.backgroundOrder.includes(background)) throw new RangeError('unknown background: ' + background);
@@ -225,10 +242,12 @@ function reflectedBounds(aspect, restingHeight, background) {
   };
 }
 
-export function layout(background, aspect, floorCells) {
+export function layout(background, aspect, floorCells, ballSize = 1) {
   if (!(Number.isFinite(aspect) && aspect > 0)) throw new RangeError('aspect must be positive');
   if (!(Number.isFinite(floorCells) && floorCells > 0)) throw new RangeError('floorCells must be positive');
   requireBackground(background);
+  if (!(Number.isFinite(ballSize) && ballSize > 0)) throw new RangeError('ballSize must be positive');
+  const radius = ballRadius(background, ballSize);
   const cell = SCENE.floor.size / floorCells;
   const backZ = SCENE.walls.backZ[background];
   const wallHeight = SCENE.walls.height[background];
@@ -241,20 +260,21 @@ export function layout(background, aspect, floorCells) {
     Wr = cell * Math.max(2, Math.floor(edgeX(aspect, 0, alignZ, background) / cell + 0.5));
     Bw = Wr;
   }
-  const jumpHeight = background === 'shallow' ? 0.40 : 0.25;
-  const jumpPeriod = background === 'shallow' ? 1.4 * Math.sqrt(1.6) : 1.4;
+  const normalJump = background === 'shallow' ? 0.40 : 0.25;
+  const jumpHeight = jumpHeightFor(normalJump, radius);
+  const jumpPeriod = (background === 'shallow' ? 1.4 * Math.sqrt(1.6) : 1.4) * Math.sqrt(jumpHeight / normalJump);
   const gravity = 8 * jumpHeight / (jumpPeriod * jumpPeriod);
   const bounceSpeed = 4 * jumpHeight / jumpPeriod;
   const light = normalize(SCENE.light.direction[background]);
   const floorX = background === 'wall' ? [-4.0, 4.0] : [-Wr, Wr];
   let motion, speed = SCENE.ball.nominalSpeed, turnX = null, turnTime = null;
-  let zBack = backZ + SCENE.ball.radius, zFront = null, zEdge = null, ySpawn = null, bounds = null;
+  let zBack = backZ + radius, zFront = null, zEdge = null, ySpawn = null, bounds = null;
 
   if (background === 'room') {
     motion = 'reflect';
-    const edges = reflectedBounds(aspect, SCENE.ball.restingHeight, background);
-    zFront = Math.min(zAtScreenBottom(view, SCENE.ball.restingHeight), SCENE.ball.frontZMax);
-    const wallX = Wr - SCENE.ball.radius;
+    const edges = reflectedBounds(aspect, radius, background);
+    zFront = Math.min(zAtScreenBottom(view, radius), SCENE.ball.frontZMax);
+    const wallX = Wr - radius;
     bounds = [
       { n: [0, -1], d: -zBack },
       { n: [0, 1], d: zFront },
@@ -275,7 +295,7 @@ export function layout(background, aspect, floorCells) {
     ];
   } else {
     motion = 'sweep';
-    turnX = Wr - SCENE.ball.radius;
+    turnX = Wr - radius;
     const targetTurns = turnX / (SCENE.ball.nominalSpeed * jumpPeriod);
     const fractions = [(3 - Math.sqrt(5)) / 2, (Math.sqrt(5) - 1) / 2];
     let best = null;
@@ -315,6 +335,7 @@ export function layout(background, aspect, floorCells) {
     turnX,
     speed,
     turnTime,
+    ballRadius: radius,
     floorY: SCENE.floor.y,
     gridOriginX: SCENE.floor.gridOriginX,
     gridOriginZ: backZ,
@@ -325,21 +346,22 @@ const dot2 = (a, b) => a[0] * b[0] + a[1] * b[1];
 const positiveModulo = (value, modulus) => ((value % modulus) + modulus) % modulus;
 const copyBalls = (balls) => balls.map((ball) => ({ ...ball }));
 
-function sweepBallCenter(t, scene) {
+function sweepBallCenter(t, scene, start) {
   const b = SCENE.ball;
-  const u = t / scene.jumpPeriod - Math.floor(t / scene.jumpPeriod);
-  const phase = t / scene.turnTime;
+  const jumps = (t + (start?.shiftY ?? 0)) / scene.jumpPeriod;
+  const u = jumps - Math.floor(jumps);
+  const phase = (t + (start?.shiftX ?? 0)) / scene.turnTime;
   const p = phase - 4 * Math.floor(phase / 4);
   const x = p < 1 ? scene.turnX * p : p < 3 ? scene.turnX * (2 - p) : scene.turnX * (p - 4);
-  return [x, b.restingHeight + scene.jumpHeight * b.jumpCurveFactor * u * (1 - u), b.z];
+  return [x, scene.ballRadius + scene.jumpHeight * b.jumpCurveFactor * u * (1 - u), b.z];
 }
 
-function makeRoomBall() {
+function makeRoomBall(scene) {
   const b = SCENE.ball, angle = b.headingDegrees * Math.PI / 180;
   return {
-    id: 0, x: 0, y: b.restingHeight, z: b.z,
+    id: 0, x: 0, y: scene.ballRadius, z: b.z,
     wx: b.nominalSpeed * Math.cos(angle), wz: -b.nominalSpeed * Math.sin(angle),
-    vy: 4 * 0.25 / 1.4, exiting: false,
+    vy: scene.bounceSpeed, exiting: false,
   };
 }
 
@@ -394,23 +416,33 @@ function collisionTime(a, b) {
   return dt >= 0 ? dt : Infinity;
 }
 
-function makeTimeline(background, aspect, floorCells, balls) {
-  const scene = layout(background, aspect, floorCells);
+/** A ball the new size leaves outside goes back onto the wall and bounces off it. */
+function pushInside(ball, bounds) {
+  for (let pass = 0; pass < 2; pass++) for (const { n, d } of bounds) {
+    const outside = dot2(n, [ball.x, ball.z]) - d;
+    if (outside <= 0) continue;
+    ball.x -= n[0] * outside;
+    ball.z -= n[1] * outside;
+    const outward = ball.wx * n[0] + ball.wz * n[1];
+    if (outward > 0) { ball.wx -= 2 * outward * n[0]; ball.wz -= 2 * outward * n[1]; }
+  }
+  return ball;
+}
+
+/** start: what resizeBall returned, to go on from there instead of from time 0. */
+function makeTimeline(background, aspect, floorCells, balls, ballSize, start) {
+  const scene = layout(background, aspect, floorCells, ballSize);
   const state = {
     background, aspect, floorCells, balls, scene,
-    currentT: 0,
-    coveredUntil: 0,
-    current: [makeRoomBall()],
+    currentT: start?.t ?? 0,
+    coveredUntil: start?.t ?? 0,
+    current: [start ? pushInside({ ...start.ball }, scene.bounds) : makeRoomBall(scene)],
     segments: [],
     events: [],
     scheduled: [],
     nextId: 1,
   };
   if (background === 'wall') {
-    state.current = [{
-      ...makeRoomBall(),
-      y: SCENE.ball.restingHeight,
-    }];
     const fall = Math.sqrt(2 * (scene.ySpawn - SCENE.ball.restingHeight) / scene.gravity);
     for (let id = 1; id < balls; id++) {
       const step = Math.min(3, 24 / balls);
@@ -419,7 +451,6 @@ function makeTimeline(background, aspect, floorCells, balls) {
       state.scheduled.push({ t: time, id });
     }
     state.nextId = balls;
-    state.current[0].vy = scene.bounceSpeed;
   }
   state.scheduled.sort((a, b) => a.t - b.t || a.id - b.id);
   return state;
@@ -437,7 +468,7 @@ function nextTimelineEvents(state) {
     }
     const boundary = timeToBoundary(ball, scene.bounds);
     if (boundary) add(boundary.dt, { type: 'boundary', id: ball.id, indexes: boundary.indexes });
-    add(timeToHeight(ball, SCENE.ball.restingHeight, scene.gravity), { type: 'floor', id: ball.id });
+    add(timeToHeight(ball, scene.ballRadius, scene.gravity), { type: 'floor', id: ball.id });
   }
   if (background === 'wall') {
     const active = current.filter((ball) => !ball.exiting).sort((a, b) => a.id - b.id);
@@ -557,7 +588,7 @@ function extendTimeline(state, untilT) {
     for (const event of group.filter((item) => item.type === 'floor').sort((a, b) => a.id - b.id)) {
       const ball = find(event.id);
       if (!ball || ball.exiting) continue;
-      ball.y = SCENE.ball.restingHeight;
+      ball.y = scene.ballRadius;
       if (background === 'wall' && ball.z > scene.zEdge) {
         ball.exiting = true;
         emitted.push({ kind: 'exit', ballId: ball.id });
@@ -595,22 +626,19 @@ const timelineCache = new Map();
 const rewindTimelineCache = new Map();
 const testTimelineCache = new Map();
 
-function timelineKey(background, aspect, floorCells, balls) {
-  return [background, aspect, background === 'room' ? floorCells : '-', background === 'wall' ? balls : '-'].join('|');
+function timelineKey(background, aspect, floorCells, balls, ballSize, start) {
+  return [background, aspect, background === 'room' ? floorCells : '-', background === 'wall' ? balls : '-',
+    background === 'wall' ? '-' : ballSize, start?.id ?? '-'].join('|');
 }
 
-function cachedTimeline(cache, key, background, aspect, floorCells, balls) {
+function cachedTimeline(cache, key, background, aspect, floorCells, balls, ballSize, start) {
   let state = cache.get(key);
   if (!state) {
-    state = makeTimeline(background, aspect, floorCells, balls);
+    state = makeTimeline(background, aspect, floorCells, balls, ballSize, start);
     cache.set(key, state);
     if (cache.size > 8) cache.delete(cache.keys().next().value);
   }
   return state;
-}
-
-function timelineFor(background, aspect, floorCells, balls) {
-  return cachedTimeline(timelineCache, timelineKey(background, aspect, floorCells, balls), background, aspect, floorCells, balls);
 }
 
 function pruneTimeline(state) {
@@ -639,6 +667,7 @@ function statesAt(state, t) {
     x: ball.x + ball.wx * dt,
     z: ball.z + ball.wz * dt,
     y: ball.y + ball.vy * dt - 0.5 * state.scene.gravity * dt * dt,
+    vy: ball.vy - state.scene.gravity * dt,
   }));
 }
 
@@ -646,40 +675,71 @@ function centersAt(state, t) {
   return centersOf(statesAt(state, t));
 }
 
-export function ballCenters(t, background, aspect, floorCells, balls = SCENE.defaults.balls) {
+/** A start is of use only for its own demo and not before its own time. */
+const usableStart = (start, background, time) => (start && start.background === background && time >= start.t ? start : null);
+
+let startCount = 0;
+
+/**
+ * Another ball size at time t: the ball stays where it is and goes on in the same direction.
+ * Returns the start to hand to ballCenters from then on.
+ */
+export function resizeBall(t, background, aspect, floorCells, fromSize, toSize, start = null) {
+  if (background === 'wall') return null; // the size does not apply
   const time = Math.max(0, t);
-  const scene = layout(background, aspect, floorCells);
-  if (scene.motion === 'sweep') return [sweepBallCenter(time, scene)];
+  const before = usableStart(start, background, time);
+  const from = layout(background, aspect, floorCells, fromSize), to = layout(background, aspect, floorCells, toSize);
+  if (from.motion === 'sweep') {
+    return {
+      background, t: time,
+      shiftX: (time + (before?.shiftX ?? 0)) * to.turnTime / from.turnTime - time,
+      shiftY: (time + (before?.shiftY ?? 0)) * to.jumpPeriod / from.jumpPeriod - time,
+    };
+  }
+  const ball = statesAt(timelineAt(time, background, aspect, floorCells, 1, fromSize, before), time)[0];
+  ball.y = to.ballRadius + (ball.y - from.ballRadius) * to.jumpHeight / from.jumpHeight;
+  ball.vy *= to.bounceSpeed / from.bounceSpeed;
+  return { background, t: time, id: ++startCount, ball: pushInside(ball, to.bounds) };
+}
+
+export function ballCenters(t, background, aspect, floorCells, balls = SCENE.defaults.balls, ballSize = 1, start = null) {
+  const time = Math.max(0, t);
+  const from = usableStart(start, background, time);
+  if (background === 'shallow') return [sweepBallCenter(time, layout(background, aspect, floorCells, ballSize), from)];
   const count = Math.max(1, Math.min(SCENE.ball.maxBalls, Math.floor(balls ?? SCENE.defaults.balls)));
-  const key = timelineKey(background, aspect, floorCells, count);
-  let state = timelineFor(background, aspect, floorCells, count);
+  return centersAt(timelineAt(time, background, aspect, floorCells, count, ballSize, from), time);
+}
+
+function timelineAt(time, background, aspect, floorCells, count, ballSize, start) {
+  const key = timelineKey(background, aspect, floorCells, count, ballSize, start);
+  let state = cachedTimeline(timelineCache, key, background, aspect, floorCells, count, ballSize, start);
   const oldest = state.segments[0]?.start ?? state.currentT;
   if (time < oldest - 1e-12) {
-    state = cachedTimeline(rewindTimelineCache, key, background, aspect, floorCells, count);
+    state = cachedTimeline(rewindTimelineCache, key, background, aspect, floorCells, count, ballSize, start);
     const rewindOldest = state.segments[0]?.start ?? state.currentT;
     if (time < rewindOldest - 1e-12) {
-      state = makeTimeline(background, aspect, floorCells, count);
+      state = makeTimeline(background, aspect, floorCells, count, ballSize, start);
       rewindTimelineCache.set(key, state);
     }
   }
   extendTimeline(state, time);
   pruneTimeline(state);
-  return centersAt(state, time);
+  return state;
 }
 
-export function motionEvents(background, aspect, floorCells, balls, untilT) {
+export function motionEvents(background, aspect, floorCells, balls, untilT, ballSize = 1) {
   if (background === 'shallow') return [];
   const count = Math.max(1, Math.min(SCENE.ball.maxBalls, Math.floor(balls ?? SCENE.defaults.balls)));
-  const state = cachedTimeline(testTimelineCache, timelineKey(background, aspect, floorCells, count), background, aspect, floorCells, count);
+  const state = cachedTimeline(testTimelineCache, timelineKey(background, aspect, floorCells, count, ballSize), background, aspect, floorCells, count, ballSize);
   extendTimeline(state, Math.max(0, untilT));
   return state.events.map((event) => clonePlain(event));
 }
 
-export function motionState(t, background, aspect, floorCells, balls = SCENE.defaults.balls) {
+export function motionState(t, background, aspect, floorCells, balls = SCENE.defaults.balls, ballSize = 1) {
   if (background === 'shallow') return [];
   const count = Math.max(1, Math.min(SCENE.ball.maxBalls, Math.floor(balls ?? SCENE.defaults.balls)));
   const time = Math.max(0, t);
-  const state = cachedTimeline(testTimelineCache, timelineKey(background, aspect, floorCells, count), background, aspect, floorCells, count);
+  const state = cachedTimeline(testTimelineCache, timelineKey(background, aspect, floorCells, count, ballSize), background, aspect, floorCells, count, ballSize);
   extendTimeline(state, time);
   return statesAt(state, time).sort((a, b) => a.id - b.id);
 }
@@ -690,16 +750,16 @@ export function clearMotionCache() {
   testTimelineCache.clear();
 }
 
-export function motionCacheStatsForTest(background, aspect, floorCells, balls = SCENE.defaults.balls) {
+export function motionCacheStatsForTest(background, aspect, floorCells, balls = SCENE.defaults.balls, ballSize = 1) {
   const count = Math.max(1, Math.min(SCENE.ball.maxBalls, Math.floor(balls ?? SCENE.defaults.balls)));
-  const state = timelineCache.get(timelineKey(background, aspect, floorCells, count));
+  const state = timelineCache.get(timelineKey(background, aspect, floorCells, count, ballSize));
   return { segments: state?.segments.length ?? 0, events: state?.events.length ?? 0 };
 }
 
-function sphereDistance(origin, direction, center) {
+function sphereDistance(origin, direction, center, radius) {
   const q = sub(origin, center);
   const b = dot(q, direction);
-  const disc = b * b - (dot(q, q) - SCENE.ball.radius ** 2);
+  const disc = b * b - (dot(q, q) - radius ** 2);
   if (disc < 0) return SCENE.far;
   const root = Math.sqrt(disc);
   const near = -b - root;
@@ -771,7 +831,7 @@ function environmentHit(origin, direction, scene) {
 function shadowVisibility(point, normal, centers, params, scene) {
   if (!params.shadows) return 1;
   const start = add(point, mul(normal, SCENE.reflection.offset));
-  if (!centers.some((center) => sphereDistance(start, scene.light, center) < SCENE.far)) return 1;
+  if (!centers.some((center) => sphereDistance(start, scene.light, center, scene.ballRadius) < SCENE.far)) return 1;
   return params.material === 'glass' ? SCENE.materials.glass.shadowVisibility : 0;
 }
 
@@ -816,10 +876,10 @@ function rotateAroundAxis(vector, axis, angle) {
   return add(add(mul(vector, c), mul(cross(axis, vector), s)), mul(axis, dot(axis, vector) * (1 - c)));
 }
 
-function checkerAlbedo(point, center, t) {
+function checkerAlbedo(point, center, t, radius) {
   const b = SCENE.ball;
   const phase = TAU * t / b.checkerPeriod;
-  const q = mul(sub(point, center), 1 / b.radius);
+  const q = mul(sub(point, center), 1 / radius);
   const rotated = rotateAroundAxis(q, CHECKER_AXIS, -phase);
   const lon = Math.atan2(rotated[2], rotated[0]);
   const lat = Math.asin(clamp(rotated[1], -1, 1));
@@ -853,7 +913,7 @@ function ballColor(point, normal, incoming, ballIndex, t, params, scene, centers
     const entering = refract(incoming, normal, 1 / glass.ior);
     const distance = -2 * dot(sub(point, center), entering);
     const exitPoint = add(point, mul(entering, distance));
-    const exitNormal = mul(sub(exitPoint, center), 1 / SCENE.ball.radius);
+    const exitNormal = mul(sub(exitPoint, center), 1 / scene.ballRadius);
     const exiting = refract(entering, mul(exitNormal, -1), glass.ior);
     const transmittedOrigin = add(exitPoint, mul(exiting, SCENE.reflection.offset));
     const transmittedColor = depth === 0
@@ -880,7 +940,7 @@ function ballColor(point, normal, incoming, ballIndex, t, params, scene, centers
   const fresnel = material.f0.map((value) => value + (1 - value) * fresnelPower);
   const diffuse = Math.max(0, dot(normal, scene.light));
   let albedo = null;
-  if (name === 'checker') albedo = checkerAlbedo(point, center, t);
+  if (name === 'checker') albedo = checkerAlbedo(point, center, t, scene.ballRadius);
   else if (name === 'glossy') albedo = COLORS.glossy;
   else if (name === 'matte') albedo = COLORS.matte;
   const out = [0, 0, 0];
@@ -901,7 +961,7 @@ function traceRay(origin, direction, t, params, scene, centers, depth = 0, ignor
   let ballT = SCENE.far, ballIndex = -1;
   for (let i = 0; i < centers.length; i++) {
     if (i === ignoreIndex) continue;
-    const distance = sphereDistance(origin, direction, centers[i]);
+    const distance = sphereDistance(origin, direction, centers[i], scene.ballRadius);
     if (distance < ballT) { ballT = distance; ballIndex = i; }
   }
   if (ballT < env.t) {
@@ -917,8 +977,8 @@ function traceRay(origin, direction, t, params, scene, centers, depth = 0, ignor
 
 export function traceBallColor(point, normal, incoming, t, params = {}, W = 64, H = 36) {
   const p = { ...SCENE.defaults, ...params };
-  const scene = layout(p.background, W / H, p.floorCells);
-  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls);
+  const scene = layout(p.background, W / H, p.floorCells, p.ballSize);
+  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls, p.ballSize);
   if (!centers.length) return null;
   return ballColor(point, normalize(normal), normalize(incoming), 0, t, p, scene, centers, 0);
 }
@@ -926,8 +986,8 @@ export function traceBallColor(point, normal, incoming, t, params = {}, W = 64, 
 export function traceSample(u, v, W, H, t, params = {}) {
   const p = { ...SCENE.defaults, ...params };
   const view = camera(W, H, p.background);
-  const scene = layout(p.background, W / H, p.floorCells);
-  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls);
+  const scene = layout(p.background, W / H, p.floorCells, p.ballSize);
+  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls, p.ballSize);
   return traceRay(view.eye, view.ray(u, v), t, p, scene, centers).color;
 }
 
@@ -935,8 +995,8 @@ export function renderReference(W, H, t, params = {}) {
   if (!Number.isInteger(W) || !Number.isInteger(H) || W < 1 || H < 1) throw new RangeError('render dimensions must be positive integers');
   const p = { ...SCENE.defaults, ...params };
   const view = camera(W, H, p.background);
-  const scene = layout(p.background, W / H, p.floorCells);
-  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls);
+  const scene = layout(p.background, W / H, p.floorCells, p.ballSize);
+  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls, p.ballSize);
   const offsets = p.aa === 1 ? SCENE.aaOffsets.slice(0, 1) : SCENE.aaOffsets.slice(1);
   const out = new Uint8Array(W * H * 3);
   for (let y = 0; y < H; y++) {
@@ -958,8 +1018,8 @@ export function renderReference(W, H, t, params = {}) {
 export function hitAt(u, v, W, H, t, params = {}) {
   const p = { ...SCENE.defaults, ...params };
   const view = camera(W, H, p.background);
-  const scene = layout(p.background, W / H, p.floorCells);
-  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls);
+  const scene = layout(p.background, W / H, p.floorCells, p.ballSize);
+  const centers = ballCenters(t, p.background, W / H, p.floorCells, p.balls, p.ballSize);
   return traceRay(view.eye, view.ray(u, v), t, p, scene, centers).kind;
 }
 

@@ -1,5 +1,5 @@
 import { FrameStats } from '../core/stats.js';
-import { SCENE } from './scene.js';
+import { resizeBall, SCENE } from './scene.js';
 import { getDemoGL } from './gl.js';
 import {
   createCrtSettingsStore, crtEffectsEnabled, normalizeCrtSettings, originalResolution,
@@ -23,6 +23,8 @@ export class CheckerDemo {
     this.stats = new FrameStats();
     this.raf = 0;
     this.offsetSec = 0;
+    this.motionStart = null; // where the ball was when its size changed
+    this.aspect = 16 / 9; // of the last picture
     this.lastTimestamp = null;
     this.canvasInfo = null;
     this.contextError = null;
@@ -68,6 +70,10 @@ export class CheckerDemo {
     const wasRunning = this.r.state === 'Running';
     const now = performance.now();
     if (wasRunning) this.advanceClock(now);
+    if (params.ballSize !== previous.ballSize && params.background === previous.background) {
+      this.motionStart = resizeBall(this.offsetSec, params.background, this.aspect, previous.floorCells,
+        previous.ballSize, params.ballSize, this.motionStart);
+    } else if (params.background !== previous.background) this.motionStart = null;
     this.params = params;
     if (wasRunning) {
       this.lastTimestamp = now;
@@ -122,16 +128,19 @@ export class CheckerDemo {
       this.drawUnsupported();
       return;
     }
+    const params = { ...this.params, motionStart: this.motionStart };
     const info = this.canvasInfo ?? this.r.env.pixelCanvas.info;
     const outputWidth = info.width || this.canvas.width;
     const outputHeight = info.height || this.canvas.height;
     if (crtEffectsEnabled(this.crt)) {
       const source = originalResolution(outputWidth, outputHeight, this.crt.monitor, this.params.resolutionScale);
-      this.gl.drawWithCrt(t, outputWidth, outputHeight, source.width, source.height, this.params, this.crt);
+      this.aspect = source.width / source.height;
+      this.gl.drawWithCrt(t, outputWidth, outputHeight, source.width, source.height, params, this.crt);
       return;
     }
     const resolution = originalResolution(outputWidth, outputHeight, 'none', this.params.resolutionScale);
-    this.gl.draw(t, resolution.width, resolution.height, this.params);
+    this.aspect = resolution.width / resolution.height;
+    this.gl.draw(t, resolution.width, resolution.height, params);
   }
 
   startLoop() {
@@ -177,6 +186,7 @@ export class CheckerDemo {
 
   reset() {
     this.offsetSec = 0;
+    this.motionStart = null;
     if (this.r.state === 'Running') this.lastTimestamp = performance.now();
     this.drawAt(0);
   }
