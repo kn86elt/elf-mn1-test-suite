@@ -1,6 +1,8 @@
 // Catalog validation (mirror of tools/tsassets/catalog.py, minus JSON Schema).
 // An invalid catalog keeps the app in a safe Error state: no test can start.
 
+import { clonePlain } from './compat.js';
+
 export const STATIC_RENDERERS = new Set([
   'monoscope', 'solid', 'colorBars', 'gradient', 'nearLevels', 'pixelPattern', 'text',
   'gammaCheck', 'colorDifference', 'uniformGrid', 'stripeBands',
@@ -64,7 +66,7 @@ export function validateCatalog(catalog, i18n) {
 
 /** Merge params over defaults; throws CatalogError on unknown or out-of-range values. */
 export function checkParams(test, params = {}) {
-  const merged = structuredClone(test.defaults ?? {});
+  const merged = clonePlain(test.defaults ?? {});
   const constraints = test.constraints ?? {};
   for (const [k, v] of Object.entries(params)) {
     if (!(k in merged)) throw new CatalogError(`${test.id}: unknown parameter ${k}`);

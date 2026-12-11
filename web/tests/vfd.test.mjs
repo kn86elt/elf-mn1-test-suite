@@ -4,7 +4,9 @@ import { blocks } from '../src/audio/analysis.js';
 import {
   VECTOR_FONT, automaticScopeMode, beamExposure, beamPeriod, chooseRackLayout, chooseWaveTriggerChannel,
   decayFactor, findAutoTrigger, findBurstOnset, findLatestBurstCapture, flickerGain,
-  meterLitCount, meterPeakIndex, meterRedStart, meterSegmentCount, normalizeVfdColor,
+  FRONT_PANEL_COLOR, SCOPE_PHOSPHOR, TUBE_RECTS, VFD_TUBE, VFD_TUBE_RED,
+  loadVfdLook, meterLitCount, meterPeakIndex, meterRedStart, meterSegmentCount, normalizeVfdColor,
+  normalizeVfdSwitch, saveVfdLook, tubeSegments, tubeTexts, tubeWindows,
   vectorTextLines, vectorTextStart, waveDivisionLabel, waveRangeDb, waveSampleAt, waveTimeAxis,
   waveTimeDivision, waveWindowSamples,
 } from '../src/ui/vfd.js';
@@ -13,13 +15,13 @@ import { shared } from './helpers.mjs';
 const near = (actual, expected, tolerance = 1e-12) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} != ${expected}`);
 
 test('meter segment counts, red threshold, RMS count, and peak marker follow the rack variants', () => {
-  assert.equal(meterSegmentCount('landscape'), 70);
-  assert.equal(meterSegmentCount('portrait'), 40);
-  assert.equal(meterRedStart(70), 63);
-  assert.equal(meterRedStart(40), 36);
-  assert.equal(meterLitCount(-18, 70), 49);
-  assert.equal(meterPeakIndex(-60, 70), null);
-  assert.equal(meterPeakIndex(-18, 70), 49);
+  assert.equal(meterSegmentCount('landscape'), 80);
+  assert.equal(meterSegmentCount('portrait'), 50);
+  assert.equal(meterRedStart(80), 72);
+  assert.equal(meterRedStart(50), 45);
+  assert.equal(meterLitCount(-18, 80), 56);
+  assert.equal(meterPeakIndex(-60, 80), null);
+  assert.equal(meterPeakIndex(-18, 80), 56);
 });
 
 test('three-dB spectrum blocks clamp at the specified 20-step limits', () => {
@@ -133,4 +135,63 @@ test('VFD color values normalize unknown names to cyan', () => {
   assert.equal(normalizeVfdColor('amber'), 'amber');
   assert.equal(normalizeVfdColor('unknown'), 'cyan');
   assert.equal(normalizeVfdColor(null), 'cyan');
+});
+
+test('glowing tube, scope light, and front panel use the specified colours', () => {
+  assert.deepEqual(VFD_TUBE, {
+    green: { core: [220, 255, 226], lit: [112, 242, 150], glow: [34, 190, 84], off: [28, 36, 30] },
+    amber: { core: [255, 243, 208], lit: [255, 190, 78], glow: [222, 118, 16], off: [38, 33, 26] },
+    cyan: { core: [206, 255, 246], lit: [92, 240, 220], glow: [22, 196, 176], off: [27, 36, 35] },
+    blue: { core: [226, 236, 255], lit: [130, 176, 255], glow: [46, 98, 232], off: [28, 32, 42] },
+  });
+  assert.deepEqual(VFD_TUBE_RED, { core: [255, 214, 200], lit: [255, 108, 82], glow: [220, 46, 24], off: [40, 27, 25] });
+  assert.deepEqual(SCOPE_PHOSPHOR, {
+    green: [0.35, 1, 0.54], amber: [1, 0.66, 0.2], cyan: [0.3, 1, 0.9], blue: [0.36, 0.6, 1],
+  });
+  assert.deepEqual(FRONT_PANEL_COLOR, [30, 32, 35]);
+});
+
+test('every text and segment of the tube lies inside a window of the front panel', () => {
+  for (const orientation of ['landscape', 'portrait']) {
+    const windows = tubeWindows(orientation);
+    const right = TUBE_RECTS[orientation].width - 16;
+    const inside = (x, y, width, height) => windows.some((w) => x >= w.x && y >= w.y
+      && x + width <= w.x + w.width + 1e-9 && y + height <= w.y + w.height);
+    for (const { text, x, y, align } of tubeTexts(orientation)) {
+      const width = text.length * 6;
+      const left = align === 'left' ? x : align === 'right' ? x - width : x - width / 2;
+      assert.ok(inside(left, y - 5, width, 10), `${orientation}: ${text} at ${x}, ${y}`);
+    }
+    const segments = tubeSegments(orientation);
+    for (const s of segments) assert.ok(inside(s.x, s.y, s.width, s.height), `${orientation}: ${JSON.stringify(s)}`);
+    const meter = segments.filter((s) => s.part === 'meter' && s.channel === 0);
+    const bands = segments.filter((s) => s.part === 'band' && s.channel === 1);
+    near(meter[meter.length - 1].x + 3, right, orientation === 'landscape' ? 0 : 1);
+    near(bands[bands.length - 1].x + bands[bands.length - 1].width, right, 1e-9);
+    assert.equal(meter.filter((s) => s.red).length, orientation === 'landscape' ? 8 : 5);
+    assert.equal(meter.length + bands.length, orientation === 'landscape' ? 80 + 31 * 20 : 50 + 20 * 20);
+  }
+});
+
+test('the look is read from storage, and only "off" switches the texture or the panel off', () => {
+  assert.equal(normalizeVfdSwitch(null), true);
+  assert.equal(normalizeVfdSwitch('on'), true);
+  assert.equal(normalizeVfdSwitch('off'), false);
+  assert.equal(normalizeVfdSwitch('unknown'), true);
+
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const store = new Map();
+  const use = (storage) => Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  try {
+    use({ getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) });
+    assert.deepEqual(loadVfdLook(), { color: 'cyan', texture: true, panel: true });
+    saveVfdLook({ color: 'amber', texture: false, panel: false });
+    assert.deepEqual(Object.fromEntries(store), { 'mn1ts.vfdColor': 'amber', 'mn1ts.vfdTexture': 'off', 'mn1ts.vfdPanel': 'off' });
+    use({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
+    saveVfdLook({ color: 'blue', texture: true, panel: false });
+    assert.deepEqual(loadVfdLook(), { color: 'blue', texture: true, panel: false });
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
 });

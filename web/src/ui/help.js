@@ -18,15 +18,42 @@ export class HelpView {
     this.i18n = i18n;
     this.tests = tests;
     this.getEnvironment = getEnvironment;
-    this.root.addEventListener('click', (event) => {
-      if (event.target === this.root) this.root.close();
-    });
+    this.backdrop = null; // only without showModal()
+    if (typeof this.root.showModal === 'function') {
+      this.root.addEventListener('click', (event) => {
+        if (event.target === this.root) this.close();
+      });
+    } else this.replaceModal();
   }
 
-  get isOpen() { return this.root.open; }
+  /** Older browsers: the open attribute and an own backdrop stand in for the modal dialog. */
+  replaceModal() {
+    this.backdrop = el('div', { class: 'help-backdrop', hidden: '', onclick: () => this.close() });
+    this.root.before(this.backdrop);
+    window.addEventListener('keydown', (event) => {
+      if (!this.isOpen || event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation(); // Escape would also end the test
+      this.close();
+    }, true);
+  }
+
+  get isOpen() { return this.root.hasAttribute('open'); }
 
   close() {
-    if (this.root.open) this.root.close();
+    if (!this.isOpen) return;
+    if (this.backdrop) {
+      this.root.removeAttribute('open');
+      this.backdrop.hidden = true;
+    } else this.root.close();
+  }
+
+  open() {
+    if (this.isOpen) return;
+    if (this.backdrop) {
+      this.root.setAttribute('open', '');
+      this.backdrop.hidden = false;
+    } else this.root.showModal();
   }
 
   show(testId = null) {
@@ -35,10 +62,10 @@ export class HelpView {
       this.renderTests(),
       this.renderNotes(),
       this.renderDeviceInfo());
-    const close = el('button', { type: 'button', class: 'help-close', onclick: () => this.root.close() }, '閉じる');
+    const close = el('button', { type: 'button', class: 'help-close', onclick: () => this.close() }, '閉じる');
     this.root.replaceChildren(el('header', { class: 'help-header' }, el('h1', {}, 'ヘルプ'), close), content);
     this.root.scrollTop = 0;
-    if (!this.root.open) this.root.showModal();
+    this.open();
     if (testId) {
       requestAnimationFrame(() => {
         const target = this.root.querySelector(`[data-test-id="${CSS.escape(testId)}"]`);
@@ -58,6 +85,8 @@ export class HelpView {
       ['次・前の項目へ', '→・←'],
       ['操作パネル', 'ダブルタップ、長押し、I、Space（Display）'],
       ['再生・停止', 'Enter、再生ボタン（Audio・D11・M02）'],
+      ['自動実行', '操作パネルのチェック（Audio）。再生が終わると次へ進みます'],
+      ['外観', '操作パネルのボタン（Audio）。メーターとスコープの見た目を選びます'],
       ['終了', 'Esc、終了ボタン'],
       ['ヘルプ', '?、H'],
     ];
@@ -65,7 +94,7 @@ export class HelpView {
       el('thead', {}, el('tr', {}, el('th', {}, '場面'), el('th', {}, '操作'))),
       el('tbody', {}, rows.map(([name, operation]) => el('tr', {}, el('th', { scope: 'row' }, name), el('td', {}, operation)))));
     return el('section', {}, el('h2', {}, '操作'), table,
-      el('p', {}, 'Demo（チェッカーボード）: タップ・Space でボールの材質を切り替えます。一巡すると背景が変わります。Shift＋Space で逆順、. で1コマ進める、R で最初に戻ります。'),
+      el('p', {}, 'Demo（チェッカーボード）: タップ・Space でボールの材質を切り替えます。一巡すると背景が変わります。Shift＋Space で逆順、. で1コマ進める、R で最初に戻ります。「自動進行」をチェックすると、10 秒ごとに切り替わります。'),
       el('p', {}, 'Audio: スコープをタップ・クリックすると、位相（PHASE）と波形（WAVE）が切り替わります。'));
   }
 
@@ -93,7 +122,7 @@ export class HelpView {
         el('li', {}, '目で見て、耳で聴いて確かめるためのアプリです。測定や合否の判定はしません。結果は記録しません。'),
         el('li', {}, '色や明るさは、OS やブラウザの設定（HDR、カラープロファイル、ズーム）でも変わります。ブラウザのズームは 100% にしてください。'),
         el('li', {}, '音量は下げてから始め、少しずつ上げてください。メーターやスコープは、アプリが出している音の信号を表示したもので、スピーカーから出た音を測ったものではありません。'),
-        el('li', {}, '全画面にできるブラウザでは、テストを始めると全画面になります。')));
+        el('li', {}, '全画面にできるブラウザでは、Display は全画面で始まります。Demo は「全画面」のチェックで選べます。Audio はそのままの画面で始まります。')));
   }
 
   renderDeviceInfo() {

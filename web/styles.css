@@ -33,6 +33,8 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
   width: 100%; text-align: left; display: grid; grid-template-columns: 3.2em 1fr auto auto; gap: 12px; align-items: center;
   padding: .7em .9em;
 }
+.tests button:disabled { opacity: .5; cursor: default; }
+.tests button:disabled:hover { border-color: var(--line); }
 .tests .id { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
 .tests .purpose { display: block; color: var(--muted); font-size: .85em; margin-top: .15em; }
 .prio { font-size: .75em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 .35em; }
@@ -50,6 +52,8 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 .settings-grid dd { margin: 0; font-variant-numeric: tabular-nums; }
 .settings-grid label { color: var(--muted); }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+.check { display: inline-flex; align-items: center; gap: .4em; padding: .3em .2em; cursor: pointer; }
+.check input { width: 1.15em; height: 1.15em; margin: 0; accent-color: var(--accent); }
 
 /* ---------- stage ---------- */
 #stage { position: fixed; inset: 0; background: #000; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
@@ -124,6 +128,11 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 }
 .help-dialog[open] { display: flex; flex-direction: column; }
 .help-dialog::backdrop { background: #000b; }
+/* Without showModal(): ui/help.js sets the open attribute and shows its own backdrop. */
+.help-dialog:not([open]) { display: none; }
+.help-backdrop { position: fixed; inset: 0; z-index: 9; background: #000b; }
+.help-backdrop[hidden] { display: none; }
+.help-backdrop + .help-dialog { position: fixed; inset: 0; z-index: 10; }
 .help-header { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
 .help-header h1 { margin: 0; font-size: 1.25rem; }
 .help-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 28px; line-height: 1.65; }
@@ -145,34 +154,39 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 .help-device dd { margin: 0; }
 
 .audio-view {
-  --vfd-lit: #78d8cf; --vfd-ghost: #0f2422; --vfd-legend: #549a94; --vfd-red: #d86b62;
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px;
+  --vfd-lit: #78d8cf; --vfd-ghost: #0f2422; --vfd-legend: #549a94; --vfd-red: #d86b62; --vfd-region: rgb(46, 89, 85); --vfd-glow: #78d8cf59;
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px;
   min-width: 0; min-height: 0; overflow: hidden; padding: clamp(8px, 1.5vw, 18px);
   background: #000; color: var(--vfd-legend);
 }
 .audio-view[hidden] { display: none; }
-.audio-summary { min-width: 0; }
+.audio-heading { position: relative; min-width: 0; min-height: 0; }
+.audio-view.has-panel .audio-heading { padding: 8px 12px 4px; }
+.audio-timeline { margin-top: 8px; }
+/* The canvas lies behind the heading and draws the rack where this empty box is; clicks go through to it. */
+.audio-rack { min-width: 0; min-height: 0; pointer-events: none; }
 .audio-headline {
   min-height: 1.35em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--vfd-lit); font-family: ui-monospace, Consolas, monospace;
-  text-shadow: 0 0 6px color-mix(in srgb, var(--vfd-lit) 35%, transparent);
+  text-shadow: 0 0 6px var(--vfd-glow);
   font-size: clamp(1.35rem, 3vw, 2.25rem); line-height: 1.15; font-weight: 650;
 }
 .audio-time { margin-top: 4px; color: var(--vfd-legend); font-family: ui-monospace, Consolas, monospace; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .audio-axis-title { margin-bottom: 4px; color: var(--vfd-legend); font-family: ui-monospace, Consolas, monospace; font-size: .75rem; }
 .audio-track { position: relative; height: 38px; overflow: hidden; border: 1px solid var(--vfd-legend); background: var(--vfd-ghost); }
 .audio-region { position: absolute; top: 0; bottom: 0; overflow: hidden; border-right: 1px solid #06080a; }
-.audio-region { background: color-mix(in srgb, var(--vfd-ghost), var(--vfd-legend) 45%); }
+.audio-region { background: var(--vfd-region); }
 .audio-region.silence { background: var(--vfd-ghost); }
 .audio-region.active { background: var(--vfd-lit); }
 .audio-region-label { position: absolute; inset: 0 3px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--vfd-lit); font-family: ui-monospace, Consolas, monospace; font-size: .68rem; }
 .audio-region.active .audio-region-label { color: #050607; }
 .audio-playhead { position: absolute; top: -1px; bottom: -1px; left: 0; z-index: 2; width: 2px; background: var(--vfd-lit); box-shadow: 0 0 5px var(--vfd-lit); pointer-events: none; }
+.audio-playhead.on-lit { background: #050607; box-shadow: none; }
 .audio-axis-scale { position: relative; height: 16px; color: var(--vfd-legend); font-family: ui-monospace, Consolas, monospace; font-size: .65rem; font-variant-numeric: tabular-nums; }
 .audio-axis-tick { position: absolute; top: 1px; transform: translateX(-50%); white-space: nowrap; }
 .audio-axis-tick.start { transform: none; }
 .audio-axis-tick.end { transform: translateX(-100%); }
-.audio-canvas { display: block; width: 100%; height: 100%; min-height: 0; background: #000; }
+.audio-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: #000; }
 
 @media (max-aspect-ratio: 1/1) {
   #stage.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 60% 40%; }
@@ -183,7 +197,7 @@ select, textarea { background: #11151a; border: 1px solid var(--line); border-ra
 }
 
 @media (max-width: 599px) {
-  .help-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; }
+  .help-dialog { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; }
   .help-header { padding: 12px 16px; }
   .help-scroll { padding: 14px 16px 24px; }
   .top { align-items: flex-start; }

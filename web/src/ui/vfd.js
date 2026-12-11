@@ -1,4 +1,8 @@
+import { BANDS, HALF_OCTAVE_BANDS } from '../audio/analysis.js';
+
 export const VFD_STORAGE_KEY = 'mn1ts.vfdColor';
+export const VFD_TEXTURE_KEY = 'mn1ts.vfdTexture';
+export const VFD_PANEL_KEY = 'mn1ts.vfdPanel';
 export const VFD_DEFAULT_COLOR = 'cyan';
 export const VFD_PALETTE = Object.freeze({
   green: Object.freeze({ label: 'グリーン', lit: '#86d9a6', ghost: '#14231a', legend: '#5d9a75' }),
@@ -7,10 +11,29 @@ export const VFD_PALETTE = Object.freeze({
   blue: Object.freeze({ label: 'ブルー', lit: '#8aaee8', ghost: '#121b2a', legend: '#627cab' }),
 });
 export const VFD_RED = Object.freeze({ lit: '#d86b62', ghost: '#2a1615' });
+/** Glowing tube (texture on), sRGB 0-255. */
+export const VFD_TUBE = Object.freeze({
+  green: Object.freeze({ core: [220, 255, 226], lit: [112, 242, 150], glow: [34, 190, 84], off: [28, 36, 30] }),
+  amber: Object.freeze({ core: [255, 243, 208], lit: [255, 190, 78], glow: [222, 118, 16], off: [38, 33, 26] }),
+  cyan: Object.freeze({ core: [206, 255, 246], lit: [92, 240, 220], glow: [22, 196, 176], off: [27, 36, 35] }),
+  blue: Object.freeze({ core: [226, 236, 255], lit: [130, 176, 255], glow: [46, 98, 232], off: [28, 32, 42] }),
+});
+export const VFD_TUBE_RED = Object.freeze({ core: [255, 214, 200], lit: [255, 108, 82], glow: [220, 46, 24], off: [40, 27, 25] });
+/** Light of the scope's beam, 0-1; it follows the colour of the meters in every look. */
+export const SCOPE_PHOSPHOR = Object.freeze({
+  green: [0.35, 1, 0.54], amber: [1, 0.66, 0.20], cyan: [0.30, 1, 0.90], blue: [0.36, 0.60, 1],
+});
+export const FRONT_PANEL_COLOR = Object.freeze([30, 32, 35]);
 export const RACK_SIZES = Object.freeze({
   landscape: Object.freeze({ width: 680, height: 372 }),
   portrait: Object.freeze({ width: 320, height: 632 }),
 });
+
+/** CSS colour between two #rrggbb values (sRGB, like color-mix); ratio is the share of b. */
+export function mixHex(a, b, ratio) {
+  const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `rgb(${[0, 1, 2].map((i) => Math.round(channel(a, i) * (1 - ratio) + channel(b, i) * ratio)).join(', ')})`;
+}
 
 let inMemoryColor = VFD_DEFAULT_COLOR;
 
@@ -37,8 +60,124 @@ export function saveVfdColor(value) {
   return inMemoryColor;
 }
 
+/** On unless it was switched off: a missing or unknown value keeps the first look. */
+export function normalizeVfdSwitch(value) {
+  return value !== 'off';
+}
+
+const inMemorySwitch = { [VFD_TEXTURE_KEY]: true, [VFD_PANEL_KEY]: true };
+
+function loadVfdSwitch(key) {
+  try {
+    inMemorySwitch[key] = normalizeVfdSwitch(globalThis.localStorage.getItem(key));
+  } catch {
+    // Keep the selection in memory when storage is unavailable.
+  }
+  return inMemorySwitch[key];
+}
+
+function saveVfdSwitch(key, on) {
+  inMemorySwitch[key] = on;
+  try {
+    globalThis.localStorage.setItem(key, on ? 'on' : 'off');
+  } catch {
+    // The in-memory selection remains available for this page.
+  }
+}
+
+/** How the meters and the scope look: { color, texture, panel }. */
+export function loadVfdLook() {
+  return { color: loadVfdColor(), texture: loadVfdSwitch(VFD_TEXTURE_KEY), panel: loadVfdSwitch(VFD_PANEL_KEY) };
+}
+
+export function saveVfdLook({ color, texture, panel }) {
+  saveVfdColor(color);
+  saveVfdSwitch(VFD_TEXTURE_KEY, texture);
+  saveVfdSwitch(VFD_PANEL_KEY, panel);
+}
+
+// Positions on the tube, in rack units from its top left corner. The same numbers are in Unity's Vfd.cs.
+export const TUBE_HEIGHT = 352;
+export const TUBE_RECTS = Object.freeze({
+  landscape: Object.freeze({ x: 10, y: 10, width: 450, height: TUBE_HEIGHT }),
+  portrait: Object.freeze({ x: 10, y: 10, width: 300, height: TUBE_HEIGHT }),
+});
+const METER_LEFT = 36;
+const METER_TOPS = [20, 42];
+const SPECTRUM_LEFT = 24;
+const SPECTRUM_TOPS = [95, 223];
+const SPECTRUM_RED_ROW = 18;
+const LEVEL_MARKS = Object.freeze({
+  landscape: [-60, -40, -30, -20, -10, -6, -3, 0],
+  portrait: [-60, -40, -20, -10, -6, 0],
+});
+const BAND_LABEL_INDICES = Object.freeze({
+  landscape: [2, 5, 8, 11, 14, 17, 20, 23, 26, 29],
+  portrait: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19],
+});
+
+export function tubeBands(orientation) {
+  return orientation === 'portrait' ? HALF_OCTAVE_BANDS : BANDS;
+}
+
+/** Openings of the front panel over the tube; its texts and segments all lie inside them. */
+export function tubeWindows(orientation) {
+  const width = TUBE_RECTS[orientation].width - 16;
+  return [[10, 62], [78, 122], [206, 136]].map(([y, height]) => ({ x: 8, y, width, height }));
+}
+
+const spectrumCellWidth = (orientation, count) => (TUBE_RECTS[orientation].width - 40 - 3 * (count - 1)) / count;
+
+/** Every segment of the tube: part 'meter' (index = segment) or 'band' (index = band, row from the bottom). */
+export function tubeSegments(orientation) {
+  const list = [];
+  const count = meterSegmentCount(orientation);
+  const redStart = meterRedStart(count);
+  const bandCount = tubeBands(orientation).length;
+  const cell = spectrumCellWidth(orientation, bandCount);
+  for (let channel = 0; channel < 2; channel++) {
+    for (let index = 0; index < count; index++) {
+      list.push({
+        part: 'meter', channel, index, row: 0, red: index >= redStart,
+        x: METER_LEFT + index * 5, y: METER_TOPS[channel], width: 3, height: 10,
+      });
+    }
+    for (let index = 0; index < bandCount; index++) {
+      for (let row = 0; row < 20; row++) {
+        list.push({
+          part: 'band', channel, index, row, red: row >= SPECTRUM_RED_ROW,
+          x: SPECTRUM_LEFT + index * (cell + 3), y: SPECTRUM_TOPS[channel] + (19 - row) * 5, width: cell, height: 3,
+        });
+      }
+    }
+  }
+  return list;
+}
+
+/** Fixed texts of the tube; y is the middle of the text. */
+export function tubeTexts(orientation) {
+  const { width } = TUBE_RECTS[orientation];
+  const bands = tubeBands(orientation);
+  const cell = spectrumCellWidth(orientation, bands.length);
+  const meterLength = meterSegmentCount(orientation) * 5 - 2;
+  return [
+    { text: 'L', x: 16, y: METER_TOPS[0] + 5, align: 'left' },
+    { text: 'R', x: 16, y: METER_TOPS[1] + 5, align: 'left' },
+    ...LEVEL_MARKS[orientation].map((mark) => ({
+      text: String(mark), x: METER_LEFT + (mark + 60) / 60 * meterLength, y: 63,
+      align: mark === -60 ? 'left' : mark === 0 ? 'right' : 'center',
+    })),
+    { text: 'L', x: 16, y: 86, align: 'left' },
+    { text: 'R', x: 16, y: 214, align: 'left' },
+    { text: orientation === 'portrait' ? '1/2 OCT' : '1/3 OCT', x: width - 16, y: 86, align: 'right' },
+    ...BAND_LABEL_INDICES[orientation].map((index) => ({
+      text: bands[index].label, x: SPECTRUM_LEFT + index * (cell + 3) + cell / 2, y: 333, align: 'center',
+    })),
+  ];
+}
+
 export function meterSegmentCount(orientation) {
-  return orientation === 'portrait' ? 40 : 70;
+  return orientation === 'portrait' ? 50 : 80;
 }
 
 export function meterRedStart(count) {

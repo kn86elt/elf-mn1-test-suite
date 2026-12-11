@@ -1,6 +1,8 @@
 // DOM-free reference implementation of the M02 analytic ray-traced scene.
 // Scene values live here once; shader.js serializes these values into GLSL.
 
+import { clonePlain } from '../core/compat.js';
+
 export const SCENE = Object.freeze({
   camera: {
     eye: {
@@ -670,7 +672,7 @@ export function motionEvents(background, aspect, floorCells, balls, untilT) {
   const count = Math.max(1, Math.min(SCENE.ball.maxBalls, Math.floor(balls ?? SCENE.defaults.balls)));
   const state = cachedTimeline(testTimelineCache, timelineKey(background, aspect, floorCells, count), background, aspect, floorCells, count);
   extendTimeline(state, Math.max(0, untilT));
-  return state.events.map((event) => structuredClone(event));
+  return state.events.map((event) => clonePlain(event));
 }
 
 export function motionState(t, background, aspect, floorCells, balls = SCENE.defaults.balls) {

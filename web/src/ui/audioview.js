@@ -1,24 +1,20 @@
-import { BANDS, HALF_OCTAVE_BANDS, PeakHold, bandLevels, blocks, correlation, dbfs, levels } from '../audio/analysis.js';
+import { BANDS, PeakHold, bandLevels, blocks, correlation, dbfs, levels } from '../audio/analysis.js';
 import { playbackRegionText, regionLabel } from '../audio/player.js';
 import {
-  RACK_SIZES, VFD_PALETTE, VFD_RED, automaticScopeMode, chooseRackLayout, chooseWaveTriggerChannel,
-  findAutoTrigger, findLatestBurstCapture, loadVfdColor, meterLitCount, meterPeakIndex, meterRedStart,
-  meterSegmentCount, waveDivisionLabel, waveRangeDb, waveSampleAt, waveTimeAxis, waveWindowSamples,
+  SCOPE_PHOSPHOR, TUBE_RECTS, VFD_PALETTE, VFD_RED, automaticScopeMode, chooseRackLayout, chooseWaveTriggerChannel,
+  findAutoTrigger, findLatestBurstCapture, loadVfdLook, mixHex, meterLitCount, meterPeakIndex,
+  meterSegmentCount, tubeBands, tubeWindows, waveDivisionLabel, waveRangeDb, waveSampleAt, waveTimeAxis, waveWindowSamples,
 } from './vfd.js';
+import { FrontPanel, VfdTube, roundedPath } from './vfdtube.js';
 import { VectorScope } from './vectorscope.js';
 
-const RACKS = Object.freeze({
-  landscape: Object.freeze({ ...RACK_SIZES.landscape, panel: Object.freeze({ x: 10, y: 10, width: 450 }), scope: Object.freeze({ x: 470, y: 61 }) }),
-  portrait: Object.freeze({ ...RACK_SIZES.portrait, panel: Object.freeze({ x: 10, y: 10, width: 300 }), scope: Object.freeze({ x: 60, y: 372 }) }),
+/** Top left corner of the scope's housing on the rack (200 x 250); its screen is 10 units inside. */
+const SCOPE_POSITIONS = Object.freeze({
+  landscape: Object.freeze({ x: 470, y: 61 }), portrait: Object.freeze({ x: 60, y: 372 }),
 });
-const LEVEL_MARKS = Object.freeze({
-  landscape: [-60, -40, -30, -20, -10, -6, -3, 0],
-  portrait: [-60, -40, -20, -10, -6, 0],
-});
-const BAND_LABEL_INDICES = Object.freeze({
-  landscape: [2, 5, 8, 11, 14, 17, 20, 23, 26, 29],
-  portrait: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19],
-});
+const SCOPE_SCREEN = Object.freeze({ x: 10, y: 10, width: 180, height: 230 });
+
+const PLAYHEAD_DARK_MIN_WIDTH = 8;
 
 function element(tag, className, text = '') {
   const node = document.createElement(tag);
@@ -36,19 +32,6 @@ function formatTime(sec) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
-}
-
-function roundedRect(ctx, x, y, width, height, radius) {
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(x, y, width, height, radius);
-  else {
-    ctx.moveTo(x + radius, y);
-    ctx.arcTo(x + width, y, x + width, y + height, radius);
-    ctx.arcTo(x + width, y + height, x, y + height, radius);
-    ctx.arcTo(x, y + height, x, y, radius);
-    ctx.arcTo(x, y, x + width, y, radius);
-  }
-  ctx.closePath();
 }
 
 function audioBufferPeak(buffer) {
@@ -73,6 +56,8 @@ export class AudioView {
     this.duration = 0;
     this.regions = [];
     this.segmentElements = [];
+    this.segmentWidths = []; // CSS px
+    this.trackWidth = 0;
     this.lastTime = 0;
     this.lastPosition = null;
     this.lastRegionEvent = null;
@@ -95,7 +80,9 @@ export class AudioView {
     this.orientation = null;
     this.correlationValue = null;
     this.vectorscope = null;
-    this.colorName = null;
+    this.look = loadVfdLook();
+    this.tube = new VfdTube();
+    this.frontPanel = new FrontPanel();
     this.scopeMode = 'wave';
     this.waveRangeCache = new Map();
     this.waveRangeDb = -18;
@@ -119,6 +106,9 @@ export class AudioView {
     this.axisTitle = element('div', 'audio-axis-title', '区間');
     this.scale = element('div', 'audio-axis-scale');
     this.axis.append(this.axisTitle, this.track, this.scale);
+    this.heading = element('div', 'audio-heading');
+    this.heading.append(this.summary, this.axis);
+    this.rack = element('div', 'audio-rack'); // empty: the canvas covers the whole area and draws the rack here
     this.canvas = element('canvas', 'audio-canvas');
     this.canvas.setAttribute('aria-label', 'L・R の蛍光表示管風レベルメーターとスペクトル、ベクタースキャン位相スコープ');
     this.canvas.title = 'クリックで PHASE / WAVE を切り替え';
@@ -132,7 +122,7 @@ export class AudioView {
       this.canvas.style.cursor = this.scopeContainsPoint(event.clientX, event.clientY) ? 'pointer' : '';
     });
     this.canvas.addEventListener('pointerleave', () => { this.canvas.style.cursor = ''; });
-    this.root.replaceChildren(this.summary, this.axis, this.canvas);
+    this.root.replaceChildren(this.canvas, this.heading, this.rack);
     this.root.hidden = true;
     this.draw = this.draw.bind(this);
   }
@@ -153,6 +143,7 @@ export class AudioView {
     this.wasPlaying = false;
     this.burstWave = null;
     this.lastBurstAbsoluteSample = null;
+    this.setLook(loadVfdLook());
     this.vectorscope = new VectorScope({ force2d: new URLSearchParams(location.search).has('novectorgl') });
     this.raf = requestAnimationFrame(this.draw);
   }
@@ -162,6 +153,8 @@ export class AudioView {
     this.raf = 0;
     this.vectorscope?.destroy();
     this.vectorscope = null;
+    this.tube.release();
+    this.frontPanel.release();
     this.test = null;
     this.asset = null;
     this.duration = 0;
@@ -180,26 +173,24 @@ export class AudioView {
     this.root.hidden = true;
   }
 
-  syncPalette() {
-    const colorName = loadVfdColor();
-    const colors = VFD_PALETTE[colorName];
+  /** { color, texture, panel }; works at any time, also while a test plays. */
+  setLook(look) {
+    this.look = look;
+    const colors = VFD_PALETTE[look.color];
     this.root.style.setProperty('--vfd-lit', colors.lit);
     this.root.style.setProperty('--vfd-ghost', colors.ghost);
     this.root.style.setProperty('--vfd-legend', colors.legend);
+    this.root.style.setProperty('--vfd-region', mixHex(colors.ghost, colors.legend, 0.45));
+    this.root.style.setProperty('--vfd-glow', `${colors.lit}59`); // 35% opacity
     this.root.style.setProperty('--vfd-red', VFD_RED.lit);
     this.root.style.setProperty('--vfd-red-ghost', VFD_RED.ghost);
-    this.colorName = colorName;
-    return {
-      ...colors,
-      redLit: this.root.style.getPropertyValue('--vfd-red'),
-      redGhost: this.root.style.getPropertyValue('--vfd-red-ghost'),
-    };
+    this.root.classList.toggle('has-panel', look.panel);
   }
 
   setOrientation(orientation) {
     if (orientation === this.orientation) return;
     this.orientation = orientation;
-    this.bandTable = orientation === 'portrait' ? HALF_OCTAVE_BANDS : BANDS;
+    this.bandTable = tubeBands(orientation);
     this.leftBands = new Float32Array(this.bandTable.length).fill(-180);
     this.rightBands = new Float32Array(this.bandTable.length).fill(-180);
     this.leftBandPeaks = Array.from({ length: this.bandTable.length }, () => new PeakHold());
@@ -216,18 +207,25 @@ export class AudioView {
     this.rightBins = new Float32Array(analysers.right.frequencyBinCount);
   }
 
+  /** Where the rack stands on the canvas, in device pixels. */
+  rackLayout() {
+    const dpr = window.devicePixelRatio || 1;
+    const area = this.canvas.getBoundingClientRect();
+    const slot = this.rack.getBoundingClientRect();
+    const layout = chooseRackLayout(slot.width * dpr, slot.height * dpr);
+    return {
+      dpr, area, orientation: layout.orientation, scale: layout.scale,
+      x: Math.round((slot.left - area.left) * dpr + layout.x), y: Math.round((slot.top - area.top) * dpr + layout.y),
+    };
+  }
+
   scopeContainsPoint(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return false;
-    const layout = chooseRackLayout(rect.width, rect.height);
-    if (!layout.scale) return false;
-    const scope = RACKS[layout.orientation].scope;
-    const left = layout.x + scope.x * layout.scale;
-    const top = layout.y + scope.y * layout.scale;
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    return x >= left && x <= left + 200 * layout.scale
-      && y >= top && y <= top + 250 * layout.scale;
+    const { dpr, area, orientation, scale, x, y } = this.rackLayout();
+    if (!scale) return false;
+    const scope = SCOPE_POSITIONS[orientation];
+    const px = ((clientX - area.left) * dpr - x) / scale - scope.x;
+    const py = ((clientY - area.top) * dpr - y) / scale - scope.y;
+    return px >= 0 && px <= 200 && py >= 0 && py <= 250;
   }
 
   setTimeline(asset, duration) {
@@ -261,13 +259,8 @@ export class AudioView {
       segment.title = regionLabel(region);
       this.track.insertBefore(segment, this.playhead);
       this.segmentElements.push(segment);
-      const pixelWidth = this.track.clientWidth * (region.end - region.start) / totalFrames;
-      const label = regionLabel(region);
-      if (pixelWidth >= label.length * 7 + 10) {
-        const text = element('span', 'audio-region-label', label);
-        segment.append(text);
-      }
     }
+    this.fitRegionLabels();
     this.scale.replaceChildren(...[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
       const tick = element('span', 'audio-axis-tick', formatTime(duration * fraction));
       tick.style.left = `${fraction * 100}%`;
@@ -275,6 +268,16 @@ export class AudioView {
       tick.classList.toggle('end', fraction === 1);
       return tick;
     }));
+  }
+
+  /** Names only the regions that are wide enough; the front panel and the window size change the width. */
+  fitRegionLabels() {
+    this.trackWidth = this.track.clientWidth;
+    this.segmentWidths = this.regions.map((region) => this.trackWidth * (region.end - region.start) / (this.duration * 48000));
+    this.segmentElements.forEach((segment, i) => {
+      const label = regionLabel(this.regions[i]);
+      segment.replaceChildren(...(this.segmentWidths[i] >= label.length * 7 + 10 ? [element('span', 'audio-region-label', label)] : []));
+    });
   }
 
   prepareScopeWave(positionSeconds) {
@@ -371,6 +374,8 @@ export class AudioView {
       const segment = this.segmentElements[i];
       segment.classList.toggle('active', i === activeIndex);
     }
+    // Black on a lit region; a region too narrow to surround the line keeps the lit line.
+    this.playhead.classList.toggle('on-lit', this.segmentWidths[activeIndex] >= PLAYHEAD_DARK_MIN_WIDTH);
   }
 
   draw(now) {
@@ -382,12 +387,10 @@ export class AudioView {
       const duration = status.duration || this.audioDuration(status.asset) || (regions[regions.length - 1]?.end ?? 48000) / 48000;
       if (status.asset !== this.asset || Math.abs(duration - this.duration) > 0.001) this.setTimeline(status.asset, duration);
     }
+    if (this.track.clientWidth !== this.trackWidth) this.fitRegionLabels();
     this.updateSummary(snapshot.state, status, now);
 
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    const layout = chooseRackLayout(width, height);
-    this.setOrientation(layout.orientation);
+    this.setOrientation(this.rackLayout().orientation);
     const analyserSet = this.player.analysers();
     const dt = this.lastTime ? Math.max(0, (now - this.lastTime) / 1000) : 0;
     let left = null, right = null;
@@ -438,140 +441,92 @@ export class AudioView {
     }
     this.prepareScopeWave(snapshot.state === 'Running' && Number.isFinite(status.position) ? status.position : null);
     this.lastTime = now;
-    const palette = this.syncPalette();
-    this.drawCanvas(layout, palette, now);
+    this.drawCanvas(now, this.tubeLevels());
     this.raf = requestAnimationFrame(this.draw);
   }
 
-  drawCanvas(layout, palette, now) {
-    const dpr = window.devicePixelRatio || 1;
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
+  /** What shines on the tube now; see isLit in vfdtube.js. */
+  tubeLevels() {
+    const count = meterSegmentCount(this.orientation);
+    const meter = [[this.currentLeft, this.leftMeterPeak], [this.currentRight, this.rightMeterPeak]]
+      .map(([level, peak]) => ({ lit: meterLitCount(level?.rmsDb ?? -180, count), peak: meterPeakIndex(peak.value, count) }));
+    const bands = [[this.leftBands, this.leftBandPeaks], [this.rightBands, this.rightBandPeaks]].map(([values, peaks]) => ({
+      lit: Array.from(values, (value) => blocks(value, -10, 3, 20)),
+      peak: peaks.map(({ value }) => (value <= -70 ? null : Math.min(19, blocks(value, -10, 3, 20)))),
+    }));
+    return { meter, bands };
+  }
+
+  /**
+   * Back to front: tube, light of the scope, front panel, grid of the scope. The tube and the scope are drawn
+   * whole; the front panel hides what lies outside its windows. options go to VfdTube.draw (only for checks).
+   */
+  drawCanvas(now, tubeLevels, options) {
+    const { dpr, area, orientation, scale, x, y } = this.rackLayout();
+    const width = Math.round(area.width * dpr);
+    const height = Math.round(area.height * dpr);
     if (!width || !height || !this.ctx) return;
-    const pixelWidth = Math.round(width * dpr);
-    const pixelHeight = Math.round(height * dpr);
-    if (this.canvas.width !== pixelWidth || this.canvas.height !== pixelHeight) {
-      this.canvas.width = pixelWidth;
-      this.canvas.height = pixelHeight;
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
     }
     const ctx = this.ctx;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, width, height);
-    if (!layout.scale) return;
-    const rack = RACKS[layout.orientation];
-    ctx.save();
-    ctx.translate(layout.x, layout.y);
-    ctx.scale(layout.scale, layout.scale);
-    this.drawFlPanel(ctx, rack.panel, palette, layout.orientation);
-    this.drawScope(ctx, rack.scope, layout.scale, dpr, now);
-    ctx.restore();
+    if (!scale) return;
+    const { color, texture, panel } = this.look;
+    const tube = TUBE_RECTS[orientation];
+    const scope = SCOPE_POSITIONS[orientation];
+    const moveTo = (part) => ctx.setTransform(1, 0, 0, 1, x + part.x * scale, y + part.y * scale);
+
+    moveTo(tube);
+    if (texture) this.tube.draw(ctx, orientation, scale, color, tubeLevels, options);
+    else this.tube.drawFlat(ctx, orientation, scale, color, tubeLevels);
+    moveTo(scope);
+    this.drawScopeLight(ctx, scale, now);
+    if (panel) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.drawFrontPanel(ctx, { width, height, dpr, area, orientation, scale, x, y });
+    } else this.frontPanel.release();
+    moveTo(scope);
+    this.drawScopeGrid(ctx, scale);
   }
 
-  drawFlPanel(ctx, panel, palette, orientation) {
-    const { x, y, width } = panel;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = '#050607';
-    ctx.fillRect(0, 0, width, 352);
-    ctx.font = '10px ui-monospace, Consolas, monospace';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = palette.legend;
-    const count = meterSegmentCount(orientation);
-    const redStart = meterRedStart(count);
-    const rows = [
-      { label: 'L', y: 20, value: null, peak: this.leftMeterPeak.value },
-      { label: 'R', y: 42, value: null, peak: this.rightMeterPeak.value },
+  drawFrontPanel(ctx, { width, height, dpr, area, orientation, scale, x, y }) {
+    const tube = TUBE_RECTS[orientation];
+    const scope = SCOPE_POSITIONS[orientation];
+    const heading = this.heading.getBoundingClientRect();
+    const onRack = (rect, radius) => ({
+      x: x + rect.x * scale, y: y + rect.y * scale, width: rect.width * scale, height: rect.height * scale, radius: radius * scale,
+    });
+    const windows = [
+      {
+        x: (heading.left - area.left) * dpr, y: (heading.top - area.top) * dpr,
+        width: heading.width * dpr, height: heading.height * dpr, radius: 3 * scale,
+      },
+      ...tubeWindows(orientation).map((w) => onRack({ ...w, x: tube.x + w.x, y: tube.y + w.y }, 3)),
+      onRack({ ...SCOPE_SCREEN, x: scope.x + SCOPE_SCREEN.x, y: scope.y + SCOPE_SCREEN.y }, 6),
     ];
-    rows[0].value = this.currentLeft?.rmsDb ?? -180;
-    rows[1].value = this.currentRight?.rmsDb ?? -180;
-    const pitchLength = count * 5 - 2;
-    for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-      const row = rows[rowIndex];
-      ctx.fillStyle = palette.legend;
-      ctx.textAlign = 'left';
-      ctx.fillText(row.label, 16, row.y + 5);
-      const active = meterLitCount(row.value, count);
-      const peakIndex = meterPeakIndex(row.peak, count);
-      for (let i = 0; i < count; i++) {
-        ctx.fillStyle = i >= redStart
-          ? i < active ? palette.redLit : palette.redGhost
-          : i < active ? palette.lit : palette.ghost;
-        ctx.fillRect(32 + i * 5, row.y, 3, 10);
-      }
-      if (peakIndex !== null) {
-        ctx.fillStyle = peakIndex >= redStart ? VFD_RED.lit : palette.lit;
-        ctx.fillRect(32 + peakIndex * 5, row.y, 3, 10);
-      }
-      ctx.fillStyle = palette.legend;
-      ctx.textAlign = 'right';
-      ctx.fillText(row.peak <= -60 ? '--.-' : row.peak.toFixed(1), width - 16, row.y + 5);
-    }
-    ctx.fillStyle = palette.legend;
-    ctx.textAlign = 'left';
-    for (const mark of LEVEL_MARKS[orientation]) {
-      const px = 32 + (mark + 60) / 60 * pitchLength;
-      ctx.textAlign = mark === -60 ? 'left' : mark === 0 ? 'right' : 'center';
-      ctx.fillText(String(mark), px, 62);
-    }
-
-    const bands = this.bandTable;
-    const cellWidth = ((width - 40) - 3 * (bands.length - 1)) / bands.length;
-    const starts = [100, 222];
-    const labels = ['L', 'R'];
-    for (let channel = 0; channel < 2; channel++) {
-      const top = starts[channel];
-      ctx.fillStyle = palette.legend;
-      ctx.textAlign = 'left';
-      ctx.fillText(labels[channel], 16, top - 8);
-      if (channel === 0) {
-        ctx.textAlign = 'right';
-        ctx.fillText(orientation === 'portrait' ? '1/2 OCT' : '1/3 OCT', width - 16, top - 8);
-      }
-      const levelsByChannel = channel === 0 ? this.leftBands : this.rightBands;
-      const peaksByChannel = channel === 0 ? this.leftBandPeaks : this.rightBandPeaks;
-      for (let i = 0; i < bands.length; i++) {
-        const blockCount = blocks(levelsByChannel[i], -10, 3, 20);
-        const peakValue = peaksByChannel[i]?.value ?? -180;
-        const peakBlock = peakValue <= -70 ? null : Math.min(19, blocks(peakValue, -10, 3, 20));
-        const blockX = 24 + i * (cellWidth + 3);
-        for (let r = 0; r < 20; r++) {
-          ctx.fillStyle = r >= 18
-            ? r < blockCount ? palette.redLit : palette.redGhost
-            : r < blockCount ? palette.lit : palette.ghost;
-          const blockY = top + (19 - r) * 5;
-          ctx.fillRect(blockX, blockY, cellWidth, 3);
-        }
-        if (peakBlock !== null) {
-          ctx.fillStyle = peakBlock >= 18 ? palette.redLit : palette.lit;
-          ctx.fillRect(blockX, top + (19 - peakBlock) * 5, cellWidth, 3);
-        }
-      }
-    }
-    ctx.fillStyle = palette.legend;
-    ctx.textAlign = 'center';
-    for (const index of BAND_LABEL_INDICES[orientation]) {
-      const label = bands[index].label;
-      const px = 24 + index * (cellWidth + 3) + cellWidth / 2;
-      ctx.fillText(label, px, 334);
-    }
+    ctx.drawImage(this.frontPanel.picture(width, height, dpr, windows, 1.2 * scale), 0, 0);
+    if (!this.look.texture) return;
+    // A faint shine of the tube on the plate, outside the windows.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    for (const w of windows) ctx.rect(w.x, w.y, w.width, w.height);
+    ctx.clip('evenodd');
+    ctx.translate(x + tube.x * scale, y + tube.y * scale);
+    this.tube.addGlow(ctx, scale, 0.10);
     ctx.restore();
   }
 
-  drawScope(ctx, scope, rackScale, dpr, now) {
-    const x = scope.x, y = scope.y;
-    ctx.fillStyle = '#16181a';
-    roundedRect(ctx, x, y, 200, 250, 6);
-    ctx.fill();
-    ctx.fillStyle = '#000';
-    roundedRect(ctx, x + 10, y + 10, 180, 230, 4);
-    ctx.fill();
-    const scale = rackScale * dpr;
-    const physicalWidth = Math.max(1, Math.round(180 * scale));
-    const physicalHeight = Math.max(1, Math.round(230 * scale));
+  drawScopeLight(ctx, scale, now) {
+    const { color, texture, panel } = this.look;
+    const { x, y, width, height } = SCOPE_SCREEN;
     const source = this.vectorscope?.draw({
-      width: physicalWidth,
-      height: physicalHeight,
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
       pixelScale: scale,
       now,
       leftSamples: this.scopeMode === 'wave' ? this.waveLeftSamples : this.leftSamples,
@@ -583,28 +538,45 @@ export class AudioView {
       waveRangeDb: this.waveRangeDb,
       windowSamples: this.waveWindow,
       waveStart: this.waveStart,
+      phosphor: SCOPE_PHOSPHOR[color],
     });
-    if (source) {
-      ctx.save();
-      roundedRect(ctx, x + 10, y + 10, 180, 230, 4);
-      ctx.clip();
-      ctx.drawImage(source, x + 10, y + 10, 180, 230);
-      ctx.restore();
-    }
-
     ctx.save();
-    const pixel = 1 / scale;
+    ctx.scale(scale, scale);
+    if (!panel) {
+      ctx.fillStyle = '#16181a';
+      roundedPath(ctx, 0, 0, 200, 250, 6);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#000';
+    roundedPath(ctx, x, y, width, height, panel ? 6 : 4);
+    ctx.fill();
+    ctx.clip();
+    if (source) ctx.drawImage(source, x, y, width, height);
+    if (texture) {
+      const shine = ctx.createLinearGradient(10, 10, 150, 200);
+      shine.addColorStop(0, 'rgba(255,255,255,.07)');
+      shine.addColorStop(0.4, 'rgba(255,255,255,.015)');
+      shine.addColorStop(0.41, 'rgba(255,255,255,0)');
+      ctx.fillStyle = shine;
+      ctx.fillRect(x, y, width, height);
+    }
+    ctx.restore();
+  }
+
+  drawScopeGrid(ctx, scale) {
+    ctx.save();
+    ctx.scale(scale, scale);
     const snap = (value) => (Math.round(value * scale) + 0.5) / scale;
-    ctx.strokeStyle = 'rgba(120, 150, 130, 0.22)';
-    ctx.lineWidth = pixel;
+    ctx.strokeStyle = 'rgba(150, 150, 146, 0.24)';
+    ctx.lineWidth = 1 / scale;
     ctx.beginPath();
     for (let i = 0; i <= 8; i++) {
-      const gridX = snap(x + 20 + i * 20);
-      const gridY = snap(y + 24 + i * 20);
-      ctx.moveTo(gridX, y + 24);
-      ctx.lineTo(gridX, y + 184);
-      ctx.moveTo(x + 20, gridY);
-      ctx.lineTo(x + 180, gridY);
+      const gridX = snap(20 + i * 20);
+      const gridY = snap(24 + i * 20);
+      ctx.moveTo(gridX, 24);
+      ctx.lineTo(gridX, 184);
+      ctx.moveTo(20, gridY);
+      ctx.lineTo(180, gridY);
     }
     ctx.stroke();
     ctx.restore();

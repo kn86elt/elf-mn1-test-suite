@@ -100,10 +100,11 @@ test('A09 timeline highlights only the interval at the current playback position
   const position = 0.315;
   const currentIndex = regions.findIndex((region) => position * 48000 >= region.start && position * 48000 < region.end);
   assert.ok(currentIndex >= 0);
-  const segments = regions.map(() => {
+  const fakeElement = () => {
     const classes = new Set();
     return {
       classes,
+      style: {},
       classList: {
         toggle(name, enabled) {
           if (enabled) classes.add(name);
@@ -111,27 +112,34 @@ test('A09 timeline highlights only the interval at the current playback position
         },
       },
     };
-  });
+  };
+  const segments = regions.map(fakeElement);
+  const playhead = fakeElement();
   const view = Object.assign(Object.create(AudioView.prototype), {
     regions,
     segmentElements: segments,
+    segmentWidths: regions.map(() => 1.5),
     lastPosition: position,
     lastRegionEvent: null,
     duration: regions.at(-1).end / 48000,
     test: { id: 'A09' },
     headline: { textContent: '' },
     time: { textContent: '' },
-    playhead: { style: {} },
+    playhead,
   });
 
-  view.updateSummary('Running', {
-    position,
-    duration: view.duration,
-    region: regionLabel(regionAt(regions, position)),
-  }, 315);
+  const status = { position, duration: view.duration, region: regionLabel(regionAt(regions, position)) };
+  view.updateSummary('Running', status, 315);
 
   const activeIndices = segments.flatMap((segment, index) => segment.classes.has('active') ? [index] : []);
   assert.deepEqual(activeIndices, [currentIndex]);
+
+  assert.equal(playhead.classes.has('on-lit'), false, 'a 10 ms region stays lit under the line');
+  view.segmentWidths[currentIndex] = 8;
+  view.updateSummary('Running', status, 316);
+  assert.equal(playhead.classes.has('on-lit'), true, 'the line is black on a lit region');
+  view.updateSummary('Ready', { ...status, position: null, region: null }, 317);
+  assert.equal(playhead.classes.has('on-lit'), false, 'the line is lit again after stopping');
 });
 
 test('long signal regions return to the silence label immediately after ending', () => {

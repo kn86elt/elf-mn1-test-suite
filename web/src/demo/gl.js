@@ -3,6 +3,18 @@ import { fragmentShader, vertexShader } from './shader.js';
 import { CrtPass } from './crt-pass.js';
 
 let cachedRenderer = null;
+let supported = null;
+
+/** Whether the 3D demo can run here. Tried once, on a canvas that is thrown away. */
+export function webgl2Supported() {
+  if (supported === null) {
+    let gl = null;
+    try { gl = document.createElement('canvas').getContext('webgl2'); } catch { /* not available */ }
+    supported = !!gl;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return supported;
+}
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);

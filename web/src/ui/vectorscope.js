@@ -1,7 +1,6 @@
 import { goniometer } from '../audio/analysis.js';
-import { beamExposure, decayFactor, flickerGain, VECTOR_FONT, vectorTextStart, waveSampleAt } from './vfd.js';
+import { beamExposure, decayFactor, flickerGain, SCOPE_PHOSPHOR, VECTOR_FONT, vectorTextStart, waveSampleAt } from './vfd.js';
 
-const PHOSPHOR = [0.35, 1, 0.54];
 const HALF_BEAM_WIDTH = 2.6;
 const SCOPE_BOUNDS = Object.freeze({ left: 20, right: 180, top: 24, bottom: 184 });
 const VECTOR_VERTEX_SHADER = `#version 300 es
@@ -180,6 +179,7 @@ export class VectorScope {
     this.vertexCount = 0;
     this.lineLength = 0;
     this.force2d = force2d;
+    this.phosphor = SCOPE_PHOSPHOR.cyan; // the beam's light, 0-1
     this.contextLost = (event) => {
       event.preventDefault();
       this.mode = '2d';
@@ -467,7 +467,7 @@ export class VectorScope {
     gl.bufferData(gl.ARRAY_BUFFER, this.vertexData.subarray(0, this.vertexCount), gl.DYNAMIC_DRAW);
     gl.uniform2f(r.vectorUniforms.resolution, this.width, this.height);
     gl.uniform1f(r.vectorUniforms.exposure, beamExposure(dtMs));
-    gl.uniform3fv(r.vectorUniforms.phosphor, PHOSPHOR);
+    gl.uniform3fv(r.vectorUniforms.phosphor, this.phosphor);
     gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount / 4);
     gl.disable(gl.BLEND);
 
@@ -489,7 +489,7 @@ export class VectorScope {
     gl.uniform1i(r.compositeUniforms.bloom, 1);
     gl.uniform1f(r.compositeUniforms.bloomStrength, 0.20);
     gl.uniform1f(r.compositeUniforms.flicker, flicker);
-    gl.uniform3fv(r.compositeUniforms.phosphor, PHOSPHOR);
+    gl.uniform3fv(r.compositeUniforms.phosphor, this.phosphor);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     r.readIndex = r.readIndex === 0 ? 1 : 0;
   }
@@ -503,7 +503,7 @@ export class VectorScope {
     accum.fillRect(0, 0, this.width, this.height);
     accum.globalCompositeOperation = 'lighter';
     accum.globalAlpha = 1 - Math.exp(-exposure);
-    accum.strokeStyle = 'rgb(89,255,138)';
+    accum.strokeStyle = `rgb(${this.phosphor.map((value) => Math.round(value * 255)).join(',')})`;
     accum.lineWidth = 1;
     accum.lineCap = 'butt';
     for (let i = 0; i < this.lineCount; i++) {
@@ -531,8 +531,9 @@ export class VectorScope {
   }
 
   draw({ width, height, pixelScale, now, leftSamples, rightSamples, normalizationDb, correlationValue,
-    mode, waveDivision, waveRangeDb, windowSamples, waveStart }) {
+    mode, waveDivision, waveRangeDb, windowSamples, waveStart, phosphor = this.phosphor }) {
     if (this.disposed) return this.fallbackCanvas;
+    this.phosphor = phosphor;
     this.resize(width, height);
     const rawDt = this.lastFrameTime ? Math.max(0, now - this.lastFrameTime) : 16.67;
     const dtMs = Math.min(100, rawDt);

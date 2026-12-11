@@ -1,6 +1,7 @@
 // Bootstrap: load shared data, validate the catalog, then start the UI.
 // Shared files are copied into web/shared/ by tools/sync_web.py (never edited here).
 
+import './core/compat.js';
 import { validateCatalog } from './core/catalog.js';
 import { App } from './ui/app.js';
 

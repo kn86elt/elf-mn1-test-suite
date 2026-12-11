@@ -25,6 +25,7 @@ export class TestRunner {
     this.error = null;
     this.listeners = new Set();
     this.serial = 0; // invalidates async work of a closed test
+    this.releasing = null; // the teardown in progress
   }
 
   onChange(fn) {
@@ -44,8 +45,9 @@ export class TestRunner {
 
   /** @param {{assetIndex?: number}} opts  which of test.assets an audio test plays */
   async open(test, params = {}, opts = {}) {
-    await this.close();
-    const serial = ++this.serial;
+    const serial = ++this.serial; // before the wait: a newer open() supersedes this one
+    await this.release();
+    if (serial !== this.serial) return;
     this.test = test;
     try {
       this.params = checkParams(test, params);
@@ -105,6 +107,16 @@ export class TestRunner {
 
   async close() {
     this.serial++;
+    await this.release();
+  }
+
+  /** Dispose the open test once; overlapping callers share the same wait. */
+  release() {
+    this.releasing ??= this.disposeCurrent().finally(() => { this.releasing = null; });
+    return this.releasing;
+  }
+
+  async disposeCurrent() {
     if (!this.handler) {
       this.test = null;
       if (this.state !== 'Idle') this.setState('Idle');
@@ -305,6 +317,7 @@ class Pcm {
     if (i === this.assetIndex) return;
     await this.stop();
     this.assetIndex = i;
+    this.lastResult = null; // the result belonged to the previous asset
     this.r.emit();
   }
 
@@ -385,6 +398,7 @@ class AvSync {
     this.stats = new FrameStats();
     this.cycle = 0;
     this.log = [];
+    this.lastResult = null; // ended | stopped, like Pcm
   }
 
   async enter(params) {
@@ -420,6 +434,7 @@ class AvSync {
     this.log = [];
     this.flashes = [];
     this.stats.reset();
+    this.lastResult = null;
     this.r.setState('Running');
     this.scheduleNext(player.ctx.currentTime + 0.5);
     const loop = (t) => {
@@ -434,7 +449,7 @@ class AvSync {
   scheduleNext(when) {
     const { player } = this.r.env;
     if (this.cycle >= AvSync.CYCLES) {
-      this.stop();
+      this.finish('ended');
       return;
     }
     this.cycle++;
@@ -449,13 +464,18 @@ class AvSync {
     this.timers.push(setTimeout(() => this.scheduleNext(nextWhen), Math.max(0, delayMs)));
   }
 
-  async stop() {
+  stop() { return this.finish('stopped'); }
+
+  async finish(result) {
     this.timers.forEach(clearTimeout);
     this.timers = [];
     cancelAnimationFrame(this.raf);
     this.draw(false);
     await this.r.env.player.stop();
-    if (this.r.handler === this && this.r.state === 'Running') this.r.setState('Ready');
+    if (this.r.handler === this && this.r.state === 'Running') {
+      this.lastResult = result;
+      this.r.setState('Ready');
+    }
   }
 
   async dispose() {
@@ -471,6 +491,7 @@ class AvSync {
       frame: this.stats.summary(),
       audio: this.r.env.player.info(),
       method: this.log.at(-1)?.method ?? null,
+      lastResult: this.lastResult,
     };
   }
 }

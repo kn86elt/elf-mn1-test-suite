@@ -1,23 +1,29 @@
-// UI: home (category tabs + start list), test stage, settings.
+// UI: home (category tabs + start list), test stage.
 //
 // One-key run: from the test chosen on the home screen,
 // ↓ / downward flick / wheel down advances through every step in the selected
 // category (core/flow.js) and ends back at home; ↑ / upward flick / wheel up goes back one
-// step. Starting a run enters fullscreen when the browser allows it; Esc ends the run
+// step. Display runs start in fullscreen when the browser allows it, audio runs stay in the
+// window, and the demo follows its check box; Esc ends the run
 // unless the help dialog is open. I toggles explanations; other tests also
 // keep Space as an alias, while M02 uses Space to cycle looks. No results are recorded.
 
 import { paramOptions, testsForTarget } from '../core/catalog.js';
+import { AutoAdvance } from '../core/autoadvance.js';
 import { Flow } from '../core/flow.js';
 import { TestRunner } from '../core/runner.js';
 import { AudioTestPlayer } from '../audio/player.js';
 import { AudioView } from './audioview.js';
 import { HelpView } from './help.js';
+import {
+  enterFullscreen, exitFullscreen, fullscreenElement, fullscreenSupported, loadDemoFullscreen, onFullscreenChange, saveDemoFullscreen,
+} from './fullscreen.js';
 import { GestureRecognizer } from './gestures.js';
-import { loadVfdColor, saveVfdColor, VFD_PALETTE } from './vfd.js';
+import { loadVfdLook, saveVfdLook, VFD_PALETTE } from './vfd.js';
 import { createPatterns } from '../display/patterns.js';
 import { observeDevicePixels, PixelCanvas } from '../display/canvas.js';
 import { renderReference, SCENE, cycleLook } from '../demo/scene.js';
+import { webgl2Supported } from '../demo/gl.js';
 import {
   CRT_DEFAULTS, CRT_DAMPER_WIRES, CRT_MASKS, CRT_MONITORS, formatColorBleed, formatMaskInfo, formatScanlineInfo,
 } from '../demo/crt.js';
@@ -27,6 +33,8 @@ const CATEGORY_ORDER = ['display', 'audio', 'stereo', 'tracking', 'demo', 'setti
 // Literal reading of the spec: a downward flick (finger moves down) goes to the next step.
 const WHEEL_STEP = 40; // accumulated deltaY (px) per step
 const WHEEL_COOLDOWN_MS = 300; // one step per gesture, also for trackpad inertia
+const AUTO_TICK_MS = 100;
+const DEMO_AUTO_MS = 10000; // each look of the demo
 
 /** Tiny element builder: h('div', {class: 'x', onclick}, child, ...). */
 function h(tag, attrs = {}, ...children) {
@@ -41,6 +49,10 @@ function h(tag, attrs = {}, ...children) {
   for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c);
   return el;
 }
+
+/** Check box with its label. It gives the focus back, so that keys keep controlling the test. */
+const checkbox = (id, label, checked, onchange) => h('label', { class: 'check' },
+  h('input', { type: 'checkbox', id, checked, onchange: (e) => { e.currentTarget.blur(); onchange(e.currentTarget.checked); } }), label);
 
 const COLOR_NAMES = new Map([
   ['0,0,0', '黒'], ['255,255,255', '白'], ['255,0,0', '赤'], ['0,255,0', '緑'],
@@ -74,7 +86,8 @@ export class App {
     this.i18n = i18n;
     this.tests = testsForTarget(catalog, TARGET);
     this.flow = new Flow(this.tests);
-    this.categories = CATEGORY_ORDER.filter((c) => c === 'settings' || this.tests.some((t) => t.category === c));
+    // The settings tab has nothing to show now; it returns with the language choice.
+    this.categories = CATEGORY_ORDER.filter((c) => this.tests.some((t) => t.category === c));
     this.audioRegions = new Map(audioFixtures.signals.map((s) => [s.id, s.regions]));
     this.audioDurations = new Map(assetManifest.assets
       .filter((asset) => asset.kind === 'audio')
@@ -90,12 +103,12 @@ export class App {
     this.tab = 'display';
     this.pos = null;
     this.crtPage = 'demo';
+    this.lookPage = false; // the audio panel shows the look of the meters instead of the operations
     this.explain = false;
     this.explainBeforeAudio = null;
-    this.gesture = null; // how the pending navigation was triggered: key | pointer | wheel | null
+    this.gesture = null; // how the pending navigation was triggered: key | pointer | wheel | auto | null
     this.fullscreenRun = false; // leaving run fullscreen ends the run unless help is open
     this.notice = null;
-    this.vfdColor = loadVfdColor();
     this.player = new AudioTestPlayer();
     this.pixelCanvas = new PixelCanvas(this.el.screen, () => {
       this.runner.resized();
@@ -119,6 +132,9 @@ export class App {
       audioDuration: (asset) => this.audioDurations.get(asset),
     });
     this.audioMode = false;
+    this.audioAuto = new AutoAdvance(); // off unless a run starts from the Audio start button; never saved
+    this.demoAuto = new AutoAdvance(DEMO_AUTO_MS);
+    this.autoTimer = null;
     this.help = new HelpView({ root: this.el.help, i18n: this.i18n, tests: this.tests, getEnvironment: () => this.environment() });
   }
 
@@ -133,9 +149,7 @@ export class App {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.runner.stop(); // stop sound/motion when hidden
     });
-    document.addEventListener('fullscreenchange', () => {
-      this.onFullscreenChange();
-    });
+    onFullscreenChange(() => this.onFullscreenChange());
     window.addEventListener('pagehide', () => this.runner.close());
     this.bindGestures();
     this.route();
@@ -151,7 +165,11 @@ export class App {
   route() {
     const m = /^#\/?([A-Z][0-9]{2})(?:\/([0-9]+))?$/.exec(decodeURIComponent(location.hash));
     const pos = m ? this.flow.find(m[1], m[2] ? Number(m[2]) - 1 : 0) : null;
-    if (pos) this.openPos(pos);
+    if (pos && this.flow.at(pos).test.category === 'demo' && !webgl2Supported()) {
+      this.tab = 'demo'; // its list says why the demo cannot open
+      history.replaceState(null, '', location.pathname + location.search);
+      this.showHome();
+    } else if (pos) this.openPos(pos);
     else this.showHome();
   }
 
@@ -174,30 +192,41 @@ export class App {
   prev(gesture) { if (this.pos) this.go(this.flow.prev(this.pos), gesture); }
 
   /** Start a run at a test from the home screen (click / Enter: a user gesture). */
-  begin(test) {
+  begin(test, auto = false) {
     this.notice = null;
-    this.enterFullscreen();
+    this.audioAuto.enabled = auto;
+    if (test.category === 'demo' ? loadDemoFullscreen() : test.category !== 'audio') this.enterFullscreen();
     this.go(this.flow.find(test.id), 'pointer');
   }
 
   enterFullscreen() {
-    const el = document.documentElement;
-    const req = el.requestFullscreen ?? el.webkitRequestFullscreen;
-    if (!req || document.fullscreenElement) return;
-    try {
-      Promise.resolve(req.call(el, { navigationUI: 'hide' }))
-        .then(() => { this.fullscreenRun = true; })
-        .catch(() => { /* not allowed here: run in the window */ });
-    } catch { /* not available */ }
+    enterFullscreen().then((entered) => { // not allowed here: run in the window
+      if (entered) this.fullscreenRun = true;
+      else this.syncFullscreenCheck();
+    });
   }
 
   exitFullscreen() {
     this.fullscreenRun = false;
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    exitFullscreen();
   }
 
-  onFullscreenChange(fullscreenElement = document.fullscreenElement) {
-    if (fullscreenElement || !this.fullscreenRun) return;
+  /** The check box in the demo panel shows the current state, however it changed. */
+  syncFullscreenCheck() {
+    const check = this.el.hud?.querySelector('#demo-fullscreen');
+    if (check) check.checked = !!fullscreenElement();
+  }
+
+  /** From the demo panel: switches while the test goes on, and is the choice for the next start. */
+  setDemoFullscreen(on) {
+    saveDemoFullscreen(on);
+    if (on) this.enterFullscreen();
+    else this.exitFullscreen();
+  }
+
+  onFullscreenChange(element = fullscreenElement()) {
+    this.syncFullscreenCheck();
+    if (element || !this.fullscreenRun) return;
     this.fullscreenRun = false;
     if (this.help.isOpen) {
       this.help.close();
@@ -220,12 +249,17 @@ export class App {
   }
 
   async showHome() {
+    this.stopAutoTimer();
+    this.audioAuto.enabled = false;
+    this.demoAuto.enabled = false;
+    this.lookPage = false;
+    this.pos = null; // now: a key pressed while the test closes must not open another one
     this.audioView.stop();
     if (this.audioMode && this.explainBeforeAudio !== null) this.explain = this.explainBeforeAudio;
     this.explainBeforeAudio = null;
     this.audioMode = false;
     await this.runner.close();
-    this.pos = null;
+    if (this.pos) return; // superseded by a faster navigation
     this.exitFullscreen();
     this.el.stage.hidden = true;
     this.el.stage.classList.remove('split', 'audio-pcm', 'audio-avsync');
@@ -233,6 +267,26 @@ export class App {
     this.el.home.hidden = false;
     this.renderTabs();
     this.renderHome();
+  }
+
+  /** The runner is silent once playback ends, so the wait needs its own timer. */
+  startAutoTimer() {
+    this.autoTimer ??= setInterval(() => this.autoTick(), AUTO_TICK_MS);
+  }
+
+  stopAutoTimer() {
+    clearInterval(this.autoTimer);
+    this.autoTimer = null;
+  }
+
+  autoTick() {
+    const blocked = this.help.isOpen || document.hidden;
+    if (this.runner.test?.category === 'demo') {
+      if (this.demoAuto.update(performance.now(), this.runner.state === 'Running', blocked)) this.cycleDemoLook(1, true);
+      return;
+    }
+    const ended = this.runner.state === 'Ready' && this.runner.status()?.lastResult === 'ended';
+    if (this.audioMode && this.audioAuto.update(performance.now(), ended, blocked)) this.next('auto');
   }
 
   // ------------------------------------------------------------ home
@@ -248,17 +302,23 @@ export class App {
     const settings = this.tab === 'settings';
     this.el.list.hidden = settings;
     this.el.settings.hidden = !settings;
-    if (settings) return this.renderSettings();
+    if (settings) return;
+    const available = this.tab !== 'demo' || webgl2Supported();
     const items = this.flow.items.filter((it) => it.test.category === this.tab).map(({ test }) => {
       const text = this.i18n.tests[test.id];
-      return h('li', {}, h('button', { type: 'button', onclick: () => this.begin(test) },
+      return h('li', {}, h('button', { type: 'button', disabled: !available, onclick: () => this.begin(test) },
         h('span', { class: 'id' }, test.id),
-        h('span', {}, text.name)));
+        h('span', {}, text.name)),
+      available ? null : h('p', { class: 'hint warn-text' }, 'このブラウザでは表示できません（WebGL2 が必要です）'));
     });
     const first = this.flow.items.find((it) => it.test.category === this.tab)?.test;
+    const auto = this.tab === 'audio';
     const intro = h('div', { class: 'intro' },
       h('div', { class: 'row' },
-        first ? h('button', { type: 'button', class: 'primary start', onclick: () => this.begin(first) }, '最初から開始') : null),
+        first && available ? h('button', { type: 'button', class: 'primary start', onclick: () => this.begin(first, auto) },
+          auto ? '最初から(自動進行)' : '最初から開始') : null,
+        this.tab === 'demo' && available && fullscreenSupported()
+          ? checkbox('home-fullscreen', '全画面', loadDemoFullscreen(), saveDemoFullscreen) : null),
       this.notice ? h('p', { class: 'notice' }, this.notice) : null,
       this.tab === 'audio'
         ? h('p', { class: 'hint warn-text' },
@@ -274,25 +334,13 @@ export class App {
       screen: { width: screen.width, height: screen.height, devicePixelRatio: globalThis.devicePixelRatio },
       canvas: pc.width ? pc : null,
       audio: this.player.info(),
-      fullscreen: !!(document.documentElement.requestFullscreen ?? document.documentElement.webkitRequestFullscreen),
+      fullscreen: fullscreenSupported(),
     };
   }
 
   showHelp(testId = null) {
     this.resetGestureTimer?.();
     this.help.show(testId);
-  }
-
-  renderSettings() {
-    const colorOptions = Object.entries(VFD_PALETTE)
-      .map(([value, colors]) => h('option', { value, selected: this.vfdColor === value }, colors.label));
-    const colorSelect = h('select', {
-      id: 'vfd-color',
-      onchange: (event) => { this.vfdColor = saveVfdColor(event.currentTarget.value); },
-    }, colorOptions);
-    this.el.settings.replaceChildren(
-      h('h2', {}, '表示'),
-      h('div', { class: 'settings-grid' }, h('label', { for: 'vfd-color' }, '音声メーターの色'), colorSelect));
   }
 
   // ------------------------------------------------------------ stage
@@ -304,6 +352,8 @@ export class App {
     this.notice = null;
     const { test, step } = this.flow.at(pos);
     if (test.id === 'M02') this.crtPage = 'demo';
+    if (test !== this.runner.test) this.lookPage = false;
+    this.demoAuto.enabled = false;
     this.el.home.hidden = true;
     this.el.stage.hidden = false;
     const audioMode = test.category === 'audio';
@@ -319,6 +369,8 @@ export class App {
     this.el.stage.classList.toggle('audio-avsync', audioMode && test.renderer === 'avSync');
     if (audioMode && test.renderer === 'pcm') this.audioView.start(test);
     else this.audioView.stop();
+    if (audioMode || test.category === 'demo') this.startAutoTimer();
+    else this.stopAutoTimer();
     this.applyExplain();
     await this.runner.open(test, step.params, { assetIndex: step.assetIndex });
     if (this.pos !== pos) return; // superseded by a faster navigation
@@ -355,13 +407,28 @@ export class App {
     else if (r.state === 'Ready' || r.state === 'Paused') await r.start();
   }
 
-  async cycleDemoLook(step) {
+  /** auto: the panel keeps its scroll position and any drag in progress. */
+  async cycleDemoLook(step, auto = false) {
     const r = this.runner;
     if (r.test?.category !== 'demo') return;
+    if (!auto) this.demoAuto.restart();
     const look = cycleLook({ material: r.params.material, background: r.params.background }, r.test.constraints, step);
     await r.setParam('material', look.material);
-    if (r.params.background !== look.background) await r.setParam('background', look.background);
-    if (this.explain) this.buildHud();
+    if (r.params.background !== look.background) {
+      await r.setParam('background', look.background);
+      // The wall scene is computed from time 0, so a long unattended run must not carry its time over.
+      if (auto) r.reset();
+    }
+    if (auto) this.syncLookSelects();
+    else if (this.explain) this.buildHud();
+  }
+
+  syncLookSelects() {
+    const { test, params } = this.runner;
+    for (const name of ['material', 'background']) {
+      const select = this.el.hud.querySelector(`#p-${name}`);
+      if (select) select.value = String(paramOptions(test, name).indexOf(params[name]));
+    }
   }
 
   async demoSelfCheck() {
@@ -563,11 +630,18 @@ export class App {
     const params = r.params ?? test.defaults ?? {};
     const isCrtSettings = test.id === 'M02' && this.crtPage === 'crt';
     const crtSettings = r.handler?.crt ?? CRT_DEFAULTS;
+    const hasMeters = test.renderer === 'pcm';
+    const isLook = hasMeters && this.lookPage;
     const paramRows = (isCrtSettings ? [] : this.paramNames(test)).flatMap((name) => {
       const opts = paramOptions(test, name);
       const sel = h('select', {
         id: `p-${name}`,
-        onchange: async (e) => { e.target.blur(); await r.setParam(name, opts[Number(e.target.value)]); this.buildHud(); },
+        onchange: async (e) => {
+          e.target.blur();
+          if (name === 'material' || name === 'background') this.demoAuto.restart();
+          await r.setParam(name, opts[Number(e.target.value)]);
+          this.buildHud();
+        },
       }, opts.map((o, k) => h('option', { value: k, selected: JSON.stringify(o) === JSON.stringify(params[name]) }, fmtValue(this.i18n, name, o))));
       return [h('label', { for: `p-${name}` }, this.i18n.params[name] ?? name), sel];
     });
@@ -598,13 +672,24 @@ export class App {
         test.id === 'M02' ? h('button', {
           type: 'button',
           onclick: () => { this.crtPage = isCrtSettings ? 'demo' : 'crt'; this.buildHud(); },
-        }, isCrtSettings ? 'デモの設定' : 'CRT効果の設定') : null)
+        }, isCrtSettings ? 'デモの設定' : 'CRT効果の設定') : null,
+        test.category === 'audio' ? checkbox('auto-run', '自動実行', this.audioAuto.enabled, (on) => { this.audioAuto.enabled = on; }) : null,
+        hasMeters ? h('button', {
+          type: 'button', id: 'look',
+          onclick: () => { this.lookPage = !isLook; this.buildHud(); },
+        }, isLook ? '操作画面に戻る' : '外観') : null,
+        test.category === 'demo' ? checkbox('demo-auto', '自動進行', this.demoAuto.enabled, (on) => { this.demoAuto.enabled = on; }) : null,
+        test.category === 'demo' && fullscreenSupported()
+          ? checkbox('demo-fullscreen', '全画面', !!fullscreenElement(), (on) => this.setDemoFullscreen(on)) : null)
       : null;
     const progress = h('div', { class: 'progress' },
       stepCount > 1 ? h('span', {}, `${this.pos.si + 1} / ${stepCount}`) : null,
       h('span', { class: 'bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(index + 1) },
         h('span', { style: `width:${(((index + 1) / total) * 100).toFixed(2)}%` })));
-    const content = isCrtSettings ? [
+    const content = isLook ? [
+      h('h2', {}, '外観'),
+      h('div', { class: 'params' }, this.buildLookRows()),
+    ] : isCrtSettings ? [
       h('h2', {}, 'CRT効果'),
       progress,
       h('div', { class: 'params crt-params' }, ...crtRows),
@@ -645,6 +730,28 @@ export class App {
       h('section', { class: 'hud-actions' }, ...actions),
     );
     this.updateStatus();
+  }
+
+  /** Each change shows at once, while the sound goes on. */
+  buildLookRows() {
+    const look = loadVfdLook();
+    const row = (name, label, options) => [
+      h('label', { for: `look-${name}` }, label),
+      h('select', {
+        id: `look-${name}`,
+        onchange: (e) => {
+          const select = e.currentTarget;
+          select.blur();
+          saveVfdLook({ ...loadVfdLook(), [name]: options[select.selectedIndex][0] });
+          this.audioView.setLook(loadVfdLook());
+        },
+      }, options.map(([value, text]) => h('option', { value: String(value), selected: value === look[name] }, text))),
+    ];
+    return [
+      ...row('color', '色', Object.entries(VFD_PALETTE).map(([value, { label }]) => [value, label])),
+      ...row('texture', 'テクスチャ', [[false, 'オフ'], [true, 'オン']]),
+      ...row('panel', 'フロントパネル', [[false, 'なし'], [true, 'あり']]),
+    ];
   }
 
   buildCrtRows(settings) {
