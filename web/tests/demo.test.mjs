@@ -10,6 +10,8 @@ import { advanceSceneTime } from '../src/demo/renderer.js';
 import { fragmentShader } from '../src/demo/shader.js';
 import { shared } from './helpers.mjs';
 import * as sceneApi from '../src/demo/scene.js';
+import { readFile } from 'node:fs/promises';
+import { buildDemoFixture } from './demo-fixture.mjs';
 
 const close = (a, b, eps = 1e-12) => assert.ok(Math.abs(a - b) <= eps, a + ' != ' + b + ' (tol ' + eps + ')');
 const params = (background, extras = {}) => ({ ...SCENE.defaults, background, aa: 1, balls: background === 'wall' ? 2 : SCENE.defaults.balls, ...extras });
@@ -24,6 +26,36 @@ const pointHit = (point, t, background, W = 64, H = 36) => {
   return hitAt(x + 0.5, y + 0.5, W, H, t, params(background));
 };
 const rgbAt = (rgb, x, y, W) => [...rgb.slice((y * W + x) * 3, (y * W + x) * 3 + 3)];
+
+function compareDemoFixture(expected, actual, path = '$') {
+  if (path.endsWith('.rgb')) {
+    const a = Buffer.from(expected, 'base64'), b = Buffer.from(actual, 'base64');
+    assert.equal(a.length, b.length, `${path} byte length`);
+    for (let i = 0; i < a.length; i++) assert.ok(Math.abs(a[i] - b[i]) <= 1, `${path}[${i}]: ${a[i]} != ${b[i]}`);
+    return;
+  }
+  if (typeof expected === 'number') {
+    assert.ok(Math.abs(expected - actual) <= 1e-9, `${path}: ${expected} != ${actual}`);
+    return;
+  }
+  if (Array.isArray(expected)) {
+    assert.ok(Array.isArray(actual), `${path} must be an array`);
+    assert.equal(expected.length, actual.length, `${path} length`);
+    expected.forEach((value, i) => compareDemoFixture(value, actual[i], `${path}[${i}]`));
+    return;
+  }
+  if (expected && typeof expected === 'object') {
+    assert.deepEqual(Object.keys(actual).sort(), Object.keys(expected).sort(), `${path} keys`);
+    for (const key of Object.keys(expected)) compareDemoFixture(expected[key], actual[key], `${path}.${key}`);
+    return;
+  }
+  assert.equal(actual, expected, path);
+}
+
+test('demo fixture matches a fresh render from the current Web M02 reference', async () => {
+  const expected = JSON.parse(await readFile(new URL('../../shared/fixtures/demo.json', import.meta.url), 'utf8'));
+  compareDemoFixture(expected, buildDemoFixture());
+});
 
 test('camera center rays and generalized screen edges match all three backgrounds', () => {
   for (const background of SCENE.backgroundOrder) {
