@@ -8,6 +8,12 @@ ELF-MN1の機能テスト用Unityアプリケーションの雛形です。通�
 
 個人が作成している非公式のアプリです。Sony とは関係がなく、承認も受けていません。Unity版は、Windows 10 の PC につないだ ELF-MN1 で動作を確かめました（作者の手元の 1 台だけです）。Web版は ELF-MN1 では確かめていません。
 
+| ホーム | D01 テストカード | Audio（A06 スイープ） | 3D デモ |
+|---|---|---|---|
+| <img src="docs/images/home.png" width="200" alt="ホーム画面"> | <img src="docs/images/d01.png" width="200" alt="D01 テストカード"> | <img src="docs/images/audio.jpg" width="200" alt="A06 スイープの再生中"> | <img src="docs/images/demo.png" width="200" alt="浅い部屋で弾むチェッカー柄のボール（ELF-MN1 の左目の絵）"> |
+
+どれも ELF-MN1 の画面と同じ 1080×2160 です。3D デモは、Unity版が ELF-MN1 に描く左目の絵です（Sony の SDK の実機なしモードで撮影）。ほかの 3 枚は Web版の画面で、Audio は ELF-MN1 での表示に合わせて操作パネルを外しています。
+
 ## できること
 | 分類 | 内容 |
 |---|---|
