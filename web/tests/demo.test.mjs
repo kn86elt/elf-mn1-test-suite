@@ -681,7 +681,7 @@ test('the demo comes before the material, and each demo has either the number or
   for (const id of ['M01', 'M02']) {
     const item = shared('tests/catalog.json').tests.find((test) => test.id === id);
     assert.deepEqual(Object.keys(item.constraints).slice(0, 4), ['background', 'material', 'balls', 'ballSize']);
-    assert.equal(item.defaults.ballSize, 1);
+    assert.equal(item.defaults.ballSize, id === 'M01' ? 1.7 : 1);
     for (const background of item.constraints.background) {
       const shown = ['balls', 'ballSize'].filter((name) => parameterApplies(name, background));
       assert.deepEqual(shown, [background === 'wall' ? 'balls' : 'ballSize']);

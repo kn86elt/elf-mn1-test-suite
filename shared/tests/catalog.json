@@ -559,7 +559,7 @@
         "material": "mirror",
         "background": "shallow",
         "balls": 4,
-        "ballSize": 1,
+        "ballSize": 1.7,
         "speed": 1.0,
         "floorCells": 10,
         "shadows": true,
