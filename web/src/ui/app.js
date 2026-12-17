@@ -15,6 +15,9 @@ import { TestRunner } from '../core/runner.js';
 import { AudioTestPlayer } from '../audio/player.js';
 import { AudioView } from './audioview.js';
 import { HelpView } from './help.js';
+import { BurnInView } from './burnin.js';
+import { SignalsView } from './signals.js';
+import { h } from './dom.js';
 import {
   enterFullscreen, exitFullscreen, fullscreenElement, fullscreenSupported, loadDemoFullscreen, onFullscreenChange, saveDemoFullscreen,
 } from './fullscreen.js';
@@ -35,20 +38,6 @@ const WHEEL_STEP = 40; // accumulated deltaY (px) per step
 const WHEEL_COOLDOWN_MS = 300; // one step per gesture, also for trackpad inertia
 const AUTO_TICK_MS = 100;
 const DEMO_AUTO_MS = 10000; // each look of the demo
-
-/** Tiny element builder: h('div', {class: 'x', onclick}, child, ...). */
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else if (v === true) el.setAttribute(k, '');
-    else el.setAttribute(k, v);
-  }
-  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c);
-  return el;
-}
 
 /** Check box with its label. It gives the focus back, so that keys keep controlling the test. */
 const checkbox = (id, label, checked, onchange) => h('label', { class: 'check' },
@@ -131,7 +120,9 @@ export class App {
     this.audioView = new AudioView({
       root: this.el.audioview,
       player: this.player,
-      getSnapshot: () => ({ state: this.runner.state, status: this.runner.status() ?? {} }),
+      getSnapshot: () => this.signals?.active
+        ? { state: this.signals.running ? 'Running' : 'Stopped', status: { position: 0 } }
+        : ({ state: this.runner.state, status: this.runner.status() ?? {} }),
       audioRegions: (id) => this.audioRegions.get(id) ?? [],
       audioDuration: (asset) => this.audioDurations.get(asset),
     });
@@ -140,6 +131,8 @@ export class App {
     this.demoAuto = new AutoAdvance(DEMO_AUTO_MS);
     this.autoTimer = null;
     this.help = new HelpView({ root: this.el.help, i18n: this.i18n, tests: this.tests, getEnvironment: () => this.environment() });
+    this.utility = new BurnInView(this.el.home, specs.burnin, i18n.utilities, this.help);
+    this.signals = new SignalsView(this);
   }
 
   start() {
@@ -167,7 +160,22 @@ export class App {
   }
 
   route() {
+    this.utility.close();
+    this.signals.close();
     const m = /^#\/?([A-Z][0-9]{2})(?:\/([0-9]+))?$/.exec(decodeURIComponent(location.hash));
+    if (m?.[1] === 'U03' && !m[2]) {
+      this.tab = 'audio';
+      this.notice = null;
+      const { hash } = location;
+      this.showHome().then(() => { if (location.hash === hash) this.signals.open(); });
+      return;
+    }
+    if (m && ['U01', 'U02'].includes(m[1])) {
+      this.tab = 'display';
+      this.notice = null;
+      this.showHome(m[1]);
+      return;
+    }
     const pos = m ? this.flow.find(m[1], m[2] ? Number(m[2]) - 1 : 0) : null;
     if (pos && this.flow.at(pos).test.category === 'demo' && !webgl2Supported()) {
       this.tab = 'demo'; // its list says why the demo cannot open
@@ -252,7 +260,8 @@ export class App {
     this.quit();
   }
 
-  async showHome() {
+  async showHome(utilityId) {
+    const hash = location.hash;
     this.stopAutoTimer();
     this.audioAuto.enabled = false;
     this.demoAuto.enabled = false;
@@ -263,7 +272,7 @@ export class App {
     this.explainBeforeAudio = null;
     this.audioMode = false;
     await this.runner.close();
-    if (this.pos) return; // superseded by a faster navigation
+    if (this.pos || hash !== location.hash) return; // superseded by a faster navigation
     this.exitFullscreen();
     this.el.stage.hidden = true;
     this.el.stage.classList.remove('split', 'audio-pcm', 'audio-avsync');
@@ -271,6 +280,7 @@ export class App {
     this.el.home.hidden = false;
     this.renderTabs();
     this.renderHome();
+    if (utilityId) this.utility.open(utilityId);
   }
 
   /** The runner is silent once playback ends, so the wait needs its own timer. */
@@ -330,6 +340,18 @@ export class App {
           '音量を下げてから始め、少しずつ上げてください。')
         : null);
     this.el.list.replaceChildren(intro, h('ul', { class: 'tests' }, items));
+    if (this.tab === 'display') {
+      const u = this.i18n.utilities;
+      this.el.list.append(h('h2', {}, u.title), h('ul', { class: 'tests' }, ['U01', 'U02'].map(id =>
+        h('li', {}, h('button', { type: 'button', onclick: () => { location.hash = id; } },
+          h('span', { class: 'id' }, id), h('span', {}, u[id]))))));
+    }
+    if (this.tab === 'audio') {
+      const u = this.i18n.utilities;
+      this.el.list.append(h('h2', {}, u.title), h('ul', { class:'tests' },
+        h('li', {}, h('button', { type:'button', onclick:()=>{location.hash='U03';} },
+          h('span', {class:'id'}, 'U03'), h('span', {}, u.U03)))));
+    }
   }
 
   environment() {
@@ -489,10 +511,12 @@ export class App {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === '?' || e.key.toLowerCase() === 'h') {
       e.preventDefault();
-      this.showHelp(this.runner.test?.id ?? null);
+      this.showHelp(this.signals.active ? 'U03' : this.utility.id ?? this.runner.test?.id ?? null);
       return;
     }
-    if (this.el.stage.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (this.signals.active) return this.signals.key(e);
+    if (this.utility.id) return this.utility.onKey(e);
+    if (this.el.stage.hidden) return;
     if (e.target?.matches?.('input[type="range"]')
       && ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(e.key)) return;
     const g = 'key';
@@ -535,6 +559,7 @@ export class App {
     this.gestureRecognizer = recognizer;
     let timer = null;
     const dispatch = (events) => {
+      if (this.signals.active) return; // a long measurement must not change by accident
       for (const event of events) {
         if (event === 'tap') {
           if (this.runner.test?.category === 'audio') continue;

@@ -1,0 +1,48 @@
+{
+  "grays": [
+    192,
+    128,
+    64
+  ],
+  "patterns": [
+    "checker",
+    "stripes"
+  ],
+  "minutes1": [
+    5,
+    10,
+    30,
+    60
+  ],
+  "minutes2": [
+    10,
+    30,
+    60,
+    120,
+    240,
+    480,
+    0
+  ],
+  "intervals": [
+    1,
+    2,
+    5,
+    10
+  ],
+  "periods": [
+    10,
+    30,
+    60
+  ],
+  "methods": [
+    "noise",
+    "rgb",
+    "blackWhite",
+    "sweep",
+    "gray",
+    "black",
+    "powerOff"
+  ],
+  "panelSeconds": 5,
+  "noiseSeconds": 0.5
+}

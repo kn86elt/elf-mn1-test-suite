@@ -281,8 +281,6 @@ class Motion {
     // top third: tall bar (tearing); middle third: square (blur / ghosting)
     ctx.fillRect(x + Math.floor(size / 2) - 4, 0, 8, Math.floor(h / 3));
     ctx.fillRect(x, Math.floor(h / 2 - size / 2), size, size);
-    ctx.fillStyle = '#404040';
-    ctx.fillRect(0, Math.floor((h * 5) / 6), w, 1);
     this.x = x;
   }
 

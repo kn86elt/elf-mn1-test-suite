@@ -92,24 +92,27 @@ export class AudioTestPlayer {
    * Play a buffer once (no looping). Stops the previous voice first.
    * @returns {{startTime:number, duration:number}}
    */
-  play(buffer, { when = 0, onended } = {}) {
+  play(buffer, { when = 0, onended, loop = false, route = 'L+R' } = {}) {
     this.stopNow();
     this.buffer = buffer;
     const ctx = this.ctx;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.loop = false;
+    source.loop = loop;
     const split = ctx.createChannelSplitter(2);
     const merge = ctx.createChannelMerger(2);
     const gain = ctx.createGain();
     source.connect(split);
-    split.connect(merge, 0, 0);
-    split.connect(merge, 1, 1);
+    if (route !== 'R') split.connect(merge, 0, 0);
+    if (route !== 'L') split.connect(merge, 1, 1);
     merge.connect(gain);
     gain.connect(ctx.destination);
     gain.connect(this.analysis.splitter);
     const startTime = Math.max(ctx.currentTime, when);
-    gain.gain.setValueAtTime(1, startTime);
+    if (loop) {
+      gain.gain.setValueAtTime(0, startTime);
+      gain.gain.linearRampToValueAtTime(1, startTime + STOP_RAMP_SEC);
+    } else gain.gain.setValueAtTime(1, startTime);
     const voice = { source, gain, nodes: [source, split, merge, gain], startTime, duration: buffer.duration, onended };
     source.onended = () => {
       if (this.voice === voice) {
@@ -121,6 +124,10 @@ export class AudioTestPlayer {
     source.start(startTime);
     this.voice = voice;
     return { startTime, duration: buffer.duration };
+  }
+
+  loop(buffer, route) {
+    return this.play(buffer, { loop: true, route });
   }
 
   /** Elapsed seconds of the current voice, or null. */
@@ -136,16 +143,19 @@ export class AudioTestPlayer {
   /** Short ramp to silence, then stop. Resolves when the voice is released. */
   stop() {
     const v = this.voice;
-    if (!v) return Promise.resolve();
+    if (!v) return this.stoppingPromise ?? Promise.resolve();
     this.voice = null;
     const t = this.ctx.currentTime;
     v.gain.gain.cancelScheduledValues(t);
     v.gain.gain.setValueAtTime(v.gain.gain.value, t);
     v.gain.gain.linearRampToValueAtTime(0, t + STOP_RAMP_SEC);
     try { v.source.stop(t + STOP_RAMP_SEC + 0.005); } catch { /* not started */ }
-    return new Promise((resolve) => {
+    const done = new Promise((resolve) => {
       setTimeout(() => { v.nodes.forEach((n) => n.disconnect()); resolve(); }, (STOP_RAMP_SEC + 0.02) * 1000);
     });
+    this.stoppingPromise = done;
+    done.then(() => { if (this.stoppingPromise === done) this.stoppingPromise = null; });
+    return done;
   }
 
   /** Immediate stop without waiting (used before starting a new voice). */

@@ -60,6 +60,7 @@ export class HelpView {
     const content = el('div', { class: 'help-scroll' },
       this.renderOperations(),
       this.renderTests(),
+      this.renderUtilities(),
       this.renderNotes(),
       this.renderDeviceInfo());
     const close = el('button', { type: 'button', class: 'help-close', onclick: () => this.close() }, '閉じる');
@@ -114,6 +115,24 @@ export class HelpView {
             el('p', {}, text.watch));
         }));
     }));
+  }
+
+  renderUtilities() {
+    const u = this.i18n.utilities;
+    const rows = u.help5.split('\n').map(line => {
+      const [keys, action] = line.split('　');
+      return el('tr', {}, el('th', { scope: 'row' }, keys), el('td', {}, action));
+    });
+    return el('section', {}, el('h2', {}, u.title),
+      el('p', { 'data-test-id': 'U01' }, u.help1), el('p', { 'data-test-id': 'U02' }, u.help2),
+      el('p', {}, u.help3), el('p', {}, u.help4), el('table', {}, el('tbody', {}, rows)),
+      el('p', { class: 'terms' }, u.help7), el('p', { class: 'terms' }, u.help8),
+      el('article', { 'data-test-id':'U03' }, el('h3', {}, u.U03),
+        ...[...u.signalHelp, u.signalHelpWeb].map(line=>el('p', {}, line))),
+      el('table', {}, el('tbody', {}, u.signalKeys.map(line=>{
+        const [keys,action]=line.split('　');
+        return el('tr', {}, el('th', {scope:'row'}, keys), el('td', {}, action));
+      }))));
   }
 
   renderNotes() {

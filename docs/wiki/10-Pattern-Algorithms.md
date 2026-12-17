@@ -68,3 +68,10 @@
 - 先頭 `leadInSec`・末尾 `tailSec` は無音。区間の開始・終了サンプルは `shared/fixtures/audio.json`。
 - 生成時に全体ピークが `safety.maxPeakDbfs`（-6dBFS）を超えるとエラー。
 - 再生成の比較は±1LSBまで許容（FFTの浮動小数点差）。
+
+## U03 測定用音源
+値の原本は `shared/specs/signals.json` です。出力の fs で倍精度計算し、最後に float32 にします。A = 10^(−18/20)、R = A/√2。top = min(20000, fs/2 − 1000)。
+サイン波は N = 2fs、x[n] = A sin(2πfn/fs)。デュアルトーンも N = 2fs で、振幅比 r:1 のとき a2 = A/√(r²+1)、a1 = r a2 とし、両正弦波を加算します。
+スイープは N = 10fs、t = n/fs、k = ln(top/20)/10 として x = A sin(2π·20·(exp(kt)−1)/k)。両端 30 ms に 0.5−0.5 cos(π(i+0.5)/fadeN) の窓を掛けます。
+ノイズは N = 2^(19 + max(0, round(log2(fs/48000))))。ceil(20N/fs) から floor(top N/fs) の各 k に、白は m=1、ピンクは m=1/√k を置きます。U02 と同じ乱数を初期値 1 から引き、位相を 2πu とします。逆 FFT で cos 成分を合成し、g = R/√(Σm²/2) で正規化します。
+両版の検査値は `shared/fixtures/signals.json` にあります。ピーク上限は −6 dBFS。スイープ以外の実効値を R に揃えます。

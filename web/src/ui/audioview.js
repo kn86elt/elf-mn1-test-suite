@@ -7,6 +7,7 @@ import {
 } from './vfd.js';
 import { FrontPanel, GLOW_MARGIN, VfdTube, drawTubeFront, roundedPath } from './vfdtube.js';
 import { VectorScope } from './vectorscope.js';
+import { Clock } from '../core/signals.js';
 
 /** Top left corner of the scope's housing on the rack (200 x 250); its screen is 10 units inside. */
 const SCOPE_POSITIONS = Object.freeze({
@@ -47,6 +48,7 @@ export class AudioView {
   constructor({ root, player, getSnapshot, audioRegions, audioDuration }) {
     this.root = root;
     this.player = player;
+    this.signalSource = player;
     this.getSnapshot = getSnapshot;
     this.audioRegions = audioRegions;
     this.audioDuration = audioDuration;
@@ -287,7 +289,7 @@ export class AudioView {
   }
 
   prepareScopeWave(positionSeconds) {
-    const playing = !!this.player.playing && Number.isFinite(positionSeconds);
+    const playing = !!this.signalSource.playing && Number.isFinite(positionSeconds);
     if (this.wasPlaying && !playing) {
       this.burstWave = null;
       this.lastBurstAbsoluteSample = null;
@@ -295,7 +297,7 @@ export class AudioView {
     this.wasPlaying = playing;
 
     if (playing && this.asset && !this.waveRangeCache.has(this.asset)) {
-      const buffer = this.player.currentBuffer?.();
+      const buffer = this.signalSource.currentBuffer?.();
       if (buffer) this.waveRangeCache.set(this.asset, waveRangeDb(audioBufferPeak(buffer)));
     }
     this.waveRangeDb = this.waveRangeCache.get(this.asset) ?? -18;
@@ -355,6 +357,35 @@ export class AudioView {
   }
 
   updateSummary(state, status, now) {
+    if (this.signalDisplay) {
+      const { asset, name, message, elapsed, date, region } = this.signalDisplay();
+      this.asset = asset; // the key of the wave range
+      this.headline.textContent = name;
+      this.time.textContent = message;
+      this.axisTitle.textContent = '';
+      this.axisTitle.hidden = true;
+      this.track.hidden = this.scale.hidden = true;
+      if (!this.signalClocks) {
+        this.signalClocks = element('div', 'signal-clocks');
+        this.signalValues = ['経過', '現在'].map((label) => {
+          const col = element('div', 'signal-clock'), value = element('strong', '');
+          col.append(element('span', '', label), value);
+          this.signalClocks.append(col);
+          return value;
+        });
+        this.axis.append(this.signalClocks);
+      }
+      this.signalClocks.hidden = false;
+      [Clock(elapsed), date].forEach((text, i) => {
+        if (this.signalValues[i].textContent !== text) this.signalValues[i].textContent = text;
+      });
+      this.regions = [region];
+      return;
+    }
+    if (this.axisTitle) this.axisTitle.textContent = '区間';
+    if (this.axisTitle) this.axisTitle.hidden = false;
+    if (this.scale) this.track.hidden = this.scale.hidden = false;
+    if (this.signalClocks) this.signalClocks.hidden = true;
     const running = state === 'Running';
     if (running) {
       const display = playbackRegionText(this.regions, status.position, this.lastPosition, this.lastRegionEvent, now);
@@ -397,7 +428,7 @@ export class AudioView {
     this.updateSummary(snapshot.state, status, now);
 
     this.setOrientation(this.rackLayout().orientation);
-    const analyserSet = this.player.analysers();
+    const analyserSet = this.signalSource.analysers();
     const dt = this.lastTime ? Math.max(0, (now - this.lastTime) / 1000) : 0;
     let left = null, right = null;
     if (analyserSet) {
