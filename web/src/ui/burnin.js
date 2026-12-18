@@ -25,6 +25,7 @@ export class BurnInView {
     }
     this.setup = h('section', { id: 'utility', hidden: true });
     home.append(this.setup);
+    this.awake = false;
     this.canvas = h('canvas', { oncontextmenu: e => e.preventDefault() });
     this.panel = h('aside', { onpointerenter: e => { this.hover = e.pointerType === 'mouse'; },
       onpointerleave: () => { this.hover = false; } });
@@ -189,12 +190,21 @@ export class BurnInView {
     if (hidden) {
       this.advance();
       this.last = null;
-      this.lock?.release().catch(() => {});
-      this.lock = null;
+      this.keepAwake(false);
     } else {
       this.last = performance.now();
       this.tick();
-      this.acquire(this.run);
+    }
+  }
+
+  /** The screen may sleep once the time is up, also when the tab comes back later. */
+  keepAwake(on) {
+    if (this.awake === on) return;
+    this.awake = on;
+    if (on) this.acquire(this.run);
+    else {
+      this.lock?.release().catch(() => {});
+      this.lock = null;
     }
   }
 
@@ -202,7 +212,7 @@ export class BurnInView {
     if (!navigator.wakeLock || this.lock) return;
     try {
       const lock = await navigator.wakeLock.request('screen');
-      if (this.run === run && this.last !== null && !this.lock) this.lock = lock;
+      if (this.run === run && this.awake && !this.lock) this.lock = lock;
       else await lock.release();
     } catch { /* optional on this device */ }
   }
@@ -227,6 +237,7 @@ export class BurnInView {
 
   tick() {
     this.advance();
+    this.keepAwake(!this.run.done);
     this.paint();
     if (this.hover || this.help.isOpen) this.reveal();
     else if (!this.panel.hidden && this.last >= this.until) {
